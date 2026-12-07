@@ -1,109 +1,111 @@
-import { FALLBACK_LOCALE, INTL_LOCALE, type Locale } from "./config";
+import fs from "node:fs";
+import path from "node:path";
+import type { Locale, LocalizedText } from "@/core/learning/types";
 
-/**
- * A small, dependency-free translator.
- *
- * - Messages are nested JSON objects; keys are dot paths ("dashboard.title").
- * - `{name}` placeholders are interpolated.
- * - A message may be a plural object ({ "one": "…", "other": "…" }), chosen
- *   with Intl.PluralRules from the `count` variable.
- * - Missing messages fall back to the fallback locale, then to the key itself.
- */
+export const SUPPORTED_LOCALES: Locale[] = ["en", "id"];
 
-export type MessageTree = { [key: string]: string | MessageTree };
-export type Vars = Record<string, string | number>;
-
-type PluralForms = { other: string } & Partial<Record<Intl.LDMLPluralRule, string>>;
-
-/** Dot paths to every translatable leaf of a message tree (plural objects are leaves). */
-export type MessageKey<T> = {
-  [K in keyof T & string]: T[K] extends string
-    ? K
-    : T[K] extends { other: string }
-      ? K
-      : `${K}.${MessageKey<T[K]>}`;
-}[keyof T & string];
-
-function isPlural(node: unknown): node is PluralForms {
-  return typeof node === "object" && node !== null && typeof (node as PluralForms).other === "string";
+export function isLocale(value: string | null | undefined): value is Locale {
+  return value === "en" || value === "id";
 }
 
-function walk(tree: MessageTree | undefined, path: readonly string[]): unknown {
-  let node: unknown = tree;
-  for (const segment of path) {
-    if (typeof node !== "object" || node === null) return undefined;
-    node = (node as MessageTree)[segment];
-  }
-  return node;
+export function normalizeLocale(value: string | null | undefined): Locale {
+  return isLocale(value) ? value : "en";
 }
 
-function interpolate(template: string, vars: Vars | undefined, format: (n: number) => string): string {
+export function pickLocalized(
+  text: LocalizedText | string | undefined,
+  locale: Locale,
+): string {
+  if (!text) return "";
+  if (typeof text === "string") return text;
+  return text[locale] ?? text.en ?? text.id ?? "";
+}
+
+export function formatTemplate(
+  template: string,
+  vars?: Record<string, string | number>,
+): string {
   if (!vars) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = vars[name];
-    if (value === undefined) return match;
-    return typeof value === "number" ? format(value) : value;
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const val = vars[key];
+    return val !== undefined ? String(val) : `{${key}}`;
   });
 }
 
-export interface Translator<T> {
-  locale: Locale;
-  intlLocale: string;
-  /** Translate a known key. */
-  (key: MessageKey<T>, vars?: Vars): string;
-  /** Translate a key built at runtime (e.g. from a skill id); returns `fallback` when missing. */
-  dynamic(path: readonly string[], vars?: Vars, fallback?: string): string;
-  has(path: readonly string[]): boolean;
-  number(value: number, options?: Intl.NumberFormatOptions): string;
-  percent(ratio: number): string;
-  date(value: Date, options?: Intl.DateTimeFormatOptions): string;
-  relativeTime(target: Date, now?: Date): string;
+type LocaleDict = Record<string, unknown>;
+const bundleCache = new Map<Locale, Record<string, LocaleDict>>();
+
+export function loadLocaleBundle(locale: Locale): Record<string, LocaleDict> {
+  const cached = bundleCache.get(locale);
+  if (cached) return cached;
+
+  const dir = path.join(process.cwd(), "locales", locale);
+  const bundle: Record<string, LocaleDict> = {};
+  if (fs.existsSync(dir)) {
+    for (const file of fs.readdirSync(dir)) {
+      if (!file.endsWith(".json")) continue;
+      const ns = file.replace(/\.json$/, "");
+      bundle[ns] = JSON.parse(
+        fs.readFileSync(path.join(dir, file), "utf8"),
+      ) as LocaleDict;
+    }
+  }
+  bundleCache.set(locale, bundle);
+  return bundle;
 }
 
-export function createTranslator<T extends MessageTree>(
-  locale: Locale,
-  messages: T,
-  fallbackMessages?: MessageTree,
-): Translator<T> {
-  const intlLocale = INTL_LOCALE[locale];
-  const plural = new Intl.PluralRules(intlLocale);
-  const numberFormat = new Intl.NumberFormat(intlLocale);
-  const format = (n: number) => numberFormat.format(n);
+function getNested(obj: unknown, keyPath: string[]): unknown {
+  let curr: unknown = obj;
+  for (const part of keyPath) {
+    if (curr && typeof curr === "object" && part in curr) {
+      curr = (curr as Record<string, unknown>)[part];
+    } else {
+      return undefined;
+    }
+  }
+  return curr;
+}
 
-  const resolve = (path: readonly string[], vars?: Vars): string | undefined => {
-    for (const tree of [messages, locale === FALLBACK_LOCALE ? undefined : fallbackMessages]) {
-      const node = walk(tree, path);
-      if (typeof node === "string") return interpolate(node, vars, format);
-      if (isPlural(node)) {
-        const count = typeof vars?.count === "number" ? vars.count : 0;
-        return interpolate(node[plural.select(count)] ?? node.other, vars, format);
+export interface Translator {
+  locale: Locale;
+  t(key: string, vars?: Record<string, string | number>): string;
+  plural(key: string, count: number, vars?: Record<string, string | number>): string;
+}
+
+export function createTranslator(locale: Locale): Translator {
+  const primary = loadLocaleBundle(locale);
+  const fallback = locale === "en" ? primary : loadLocaleBundle("en");
+
+  function resolve(key: string): unknown {
+    const [ns, ...rest] = key.split(".");
+    if (!ns || rest.length === 0) return undefined;
+    const fromPrimary = getNested(primary[ns], rest);
+    if (fromPrimary !== undefined) return fromPrimary;
+    return getNested(fallback[ns], rest);
+  }
+
+  return {
+    locale,
+    t(key: string, vars?: Record<string, string | number>): string {
+      const val = resolve(key);
+      if (typeof val === "string") return formatTemplate(val, vars);
+      return key;
+    },
+    plural(
+      key: string,
+      count: number,
+      vars?: Record<string, string | number>,
+    ): string {
+      const val = resolve(key);
+      if (val && typeof val === "object") {
+        const obj = val as Record<string, string>;
+        const form = count === 1 && obj.one ? obj.one : (obj.other ?? obj.one ?? key);
+        return formatTemplate(form, { count, ...vars });
       }
-    }
-    return undefined;
+      if (typeof val === "string") {
+        return formatTemplate(val, { count, ...vars });
+      }
+      return key;
+    },
   };
-
-  const t = ((key: string, vars?: Vars) => resolve(key.split("."), vars) ?? key) as Translator<T>;
-  t.locale = locale;
-  t.intlLocale = intlLocale;
-  t.dynamic = (path, vars, fallback) => resolve(path, vars) ?? fallback ?? path.join(".");
-  t.has = (path) => resolve(path) !== undefined;
-  t.number = (value, options) => new Intl.NumberFormat(intlLocale, options).format(value);
-  t.percent = (ratio) =>
-    new Intl.NumberFormat(intlLocale, { style: "percent", maximumFractionDigits: 0 }).format(ratio);
-  t.date = (value, options = { dateStyle: "medium", timeStyle: "short" }) =>
-    new Intl.DateTimeFormat(intlLocale, options).format(value);
-  t.relativeTime = (target, now = new Date()) => {
-    const rtf = new Intl.RelativeTimeFormat(intlLocale, { numeric: "auto" });
-    const seconds = (target.getTime() - now.getTime()) / 1000;
-    const units: [Intl.RelativeTimeFormatUnit, number][] = [
-      ["day", 86_400],
-      ["hour", 3_600],
-      ["minute", 60],
-    ];
-    for (const [unit, size] of units) {
-      if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
-    }
-    return rtf.format(Math.round(seconds / 60), "minute");
-  };
-  return t;
 }

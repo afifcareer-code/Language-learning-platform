@@ -1,0 +1,182 @@
+import type { Locale } from "@/core/learning/types";
+import { createTranslator } from "@/localization/translator";
+
+export interface PracticeStrings {
+  progressTemplate: string;
+  check: string;
+  next: string;
+  done: string;
+  practiceAgain: string;
+  backToDashboard: string;
+  playSound: string;
+  playAgain: string;
+  playing: string;
+  noAudio: string;
+  noAudioIntro: string;
+  introTitle: string;
+  introPrompt: string;
+  introPromptMeaning: string;
+  introReadAs: string;
+  introMeaningAs: string;
+  introGroup: string;
+  introNext: string;
+  introStart: string;
+  recallPlaceholder: string;
+  sentenceAnswer: string;
+  sentenceEmpty: string;
+  sentencePieces: string;
+  feedbackCorrect: string;
+  feedbackIncorrect: string;
+  feedbackAnswer: string;
+  feedbackConfused: string;
+  feedbackSaveError: string;
+  writingGuide: string;
+  writingStages: Record<string, string>;
+  writingUndo: string;
+  writingClear: string;
+  writingShowHint: string;
+  writingCompare: string;
+  writingSelfCorrect: string;
+  writingSelfIncorrect: string;
+  writingKeepWriting: string;
+  writingCanvasLabel: string;
+  writingStrokeOrder: string;
+  writingReplay: string;
+  writingResultLabel: string;
+  writingQuality: Record<string, string>;
+  writingRetry: string;
+  writingImprove: string;
+  writingContinueAnyway: string;
+  writingContinue: string;
+  strokeCheckPassOne: string;
+  strokeCheckPassOther: string;
+  strokeCheckFail: string;
+  textShowModel: string;
+  textSelfNote: string;
+  textModel: string;
+  textModelFree: string;
+  textCompare: string;
+  textRatingCorrect: string;
+  textRatingPartly: string;
+  textRatingIncorrect: string;
+  textRatingFreeCorrect: string;
+  textRatingFreePartly: string;
+  textRatingFreeIncorrect: string;
+  comprehensionNoAudio: string;
+  comprehensionGloss: string;
+  examConditions: string;
+  examTimeLeft: string;
+  examTimeUp: string;
+  outcomeTitle: string;
+  outcomeObjective: string;
+  outcomeSkill: string;
+  outcomeResult: string;
+  outcomePassed: string;
+  outcomeNotPassed: string;
+  outcomeImproved: string;
+  outcomeDeclined: string;
+  outcomeNextReview: string;
+  outcomeToRevisit: string;
+  empty: string;
+  masteryLabels: Record<string, string>;
+}
+
+export function getPracticeStrings(locale: Locale): PracticeStrings {
+  const t = createTranslator(locale);
+  return {
+    progressTemplate: t.t("practice.progress"),
+    check: t.t("common.actions.check"),
+    next: t.t("common.actions.next"),
+    done: t.t("common.actions.done"),
+    practiceAgain: t.t("common.actions.practiceAgain"),
+    backToDashboard: t.t("common.actions.backToDashboard"),
+    playSound: t.t("common.audio.playSound"),
+    playAgain: t.t("common.audio.playAgain"),
+    playing: t.t("common.audio.playing"),
+    noAudio: t.t("practice.recognition.noAudio"),
+    noAudioIntro: t.t("practice.introduction.noAudio"),
+    introTitle: t.t("practice.introduction.title"),
+    introPrompt: t.t("practice.introduction.prompt"),
+    introPromptMeaning: t.t("practice.introduction.promptMeaning"),
+    introReadAs: t.t("practice.introduction.readAs"),
+    introMeaningAs: t.t("practice.introduction.meaningAs"),
+    introGroup: t.t("practice.introduction.group"),
+    introNext: t.t("practice.introduction.next"),
+    introStart: t.t("practice.introduction.start"),
+    recallPlaceholder: "romaji / かな",
+    sentenceAnswer: t.t("practice.sentence.answer"),
+    sentenceEmpty: t.t("practice.sentence.empty"),
+    sentencePieces: t.t("practice.sentence.pieces"),
+    feedbackCorrect: t.t("practice.feedback.correct"),
+    feedbackIncorrect: t.t("practice.feedback.incorrect"),
+    feedbackAnswer: t.t("practice.feedback.answer"),
+    feedbackConfused: t.t("practice.feedback.confusedWithChosen"),
+    feedbackSaveError: t.t("practice.feedback.saveError"),
+    writingGuide: t.t("practice.writing.guide"),
+    writingStages: {
+      full_example: t.t("practice.writing.stages.full_example"),
+      faded_example: t.t("practice.writing.stages.faded_example"),
+      minimal_hint: t.t("practice.writing.stages.minimal_hint"),
+      recall: t.t("practice.writing.stages.recall"),
+    },
+    writingUndo: t.t("practice.writing.undo"),
+    writingClear: t.t("practice.writing.clear"),
+    writingShowHint: t.t("practice.writing.showHint"),
+    writingCompare: t.t("practice.writing.compare"),
+    writingSelfCorrect: t.t("practice.writing.self.correct"),
+    writingSelfIncorrect: t.t("practice.writing.self.incorrect"),
+    writingKeepWriting: t.t("practice.writing.keepWriting"),
+    writingCanvasLabel: t.t("practice.writing.canvasLabel"),
+    writingStrokeOrder: t.t("practice.writing.strokeOrder"),
+    writingReplay: t.t("practice.writing.replay"),
+    writingResultLabel: t.t("practice.writing.result.label"),
+    writingQuality: {
+      excellent: t.t("practice.writing.result.quality.excellent"),
+      good: t.t("practice.writing.result.quality.good"),
+      needs_improvement: t.t("practice.writing.result.quality.needs_improvement"),
+      incorrect: t.t("practice.writing.result.quality.incorrect"),
+    },
+    writingRetry: t.t("practice.writing.result.retry"),
+    writingImprove: t.t("practice.writing.result.improve"),
+    writingContinueAnyway: t.t("practice.writing.result.continueAnyway"),
+    writingContinue: t.t("practice.writing.result.continue"),
+    strokeCheckPassOne: t.t("practice.checks.stroke-count.pass.one"),
+    strokeCheckPassOther: t.t("practice.checks.stroke-count.pass.other"),
+    strokeCheckFail: t.t("practice.checks.stroke-count.fail"),
+    textShowModel: t.t("practice.textWriting.showModel"),
+    textSelfNote: t.t("practice.textWriting.selfNote"),
+    textModel: t.t("practice.textWriting.model"),
+    textModelFree: t.t("practice.textWriting.modelFree"),
+    textCompare: t.t("practice.textWriting.compare"),
+    textRatingCorrect: t.t("practice.textWriting.rating.correct"),
+    textRatingPartly: t.t("practice.textWriting.rating.partly"),
+    textRatingIncorrect: t.t("practice.textWriting.rating.incorrect"),
+    textRatingFreeCorrect: t.t("practice.textWriting.ratingFree.correct"),
+    textRatingFreePartly: t.t("practice.textWriting.ratingFree.partly"),
+    textRatingFreeIncorrect: t.t("practice.textWriting.ratingFree.incorrect"),
+    comprehensionNoAudio: t.t("practice.comprehension.noAudio"),
+    comprehensionGloss: t.t("practice.comprehension.gloss"),
+    examConditions: t.t("practice.exam.conditions"),
+    examTimeLeft: t.t("practice.exam.timeLeft"),
+    examTimeUp: t.t("practice.exam.timeUp"),
+    outcomeTitle: t.t("practice.outcome.title"),
+    outcomeObjective: t.t("practice.outcome.objective"),
+    outcomeSkill: t.t("practice.outcome.skill"),
+    outcomeResult: t.t("practice.outcome.result"),
+    outcomePassed: t.t("practice.outcome.passed"),
+    outcomeNotPassed: t.t("practice.outcome.notPassed"),
+    outcomeImproved: t.t("practice.outcome.improved.other"),
+    outcomeDeclined: t.t("practice.outcome.declined.other"),
+    outcomeNextReview: t.t("practice.outcome.nextReview"),
+    outcomeToRevisit: t.t("practice.outcome.toRevisit"),
+    empty: t.t("practice.empty"),
+    masteryLabels: {
+      not_started: t.t("common.mastery.not_started"),
+      learning: t.t("common.mastery.learning"),
+      practicing: t.t("common.mastery.practicing"),
+      proficient: t.t("common.mastery.proficient"),
+      mastered: t.t("common.mastery.mastered"),
+      needs_review: t.t("common.mastery.needs_review"),
+    },
+  };
+}

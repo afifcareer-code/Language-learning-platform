@@ -1,83 +1,97 @@
 import type { AttemptOutcome } from "../learning/types";
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-/** Scheduling state of one item+skill for one learner. */
 export interface ReviewState {
-  /** Scheduler-specific stage (e.g. Leitner box). 0 = still being learned. */
+  learnerId: string;
+  contentItemId: string;
+  skill: string;
   stage: number;
   intervalDays: number;
-  dueAt: Date;
-  lastReviewedAt: Date | null;
+  dueAt: number;
+  lastReviewedAt: number | null;
   reviews: number;
   lapses: number;
 }
 
-/**
- * Any spaced-repetition algorithm. V0.1 ships a Leitner scheduler;
- * an SM-2 or FSRS implementation can replace it without touching callers.
- */
 export interface ReviewScheduler {
-  next(previous: ReviewState | null, outcome: AttemptOutcome): ReviewState;
+  next(
+    previous: ReviewState | null,
+    outcome: AttemptOutcome,
+    identity: { learnerId: string; contentItemId: string; skill: string },
+  ): ReviewState;
 }
 
-/** Default Leitner intervals in days. Stage 0 re-surfaces after 10 minutes. */
-export const DEFAULT_LEITNER_INTERVALS_DAYS = [10 / (24 * 60), 1, 3, 7, 14, 30, 90] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/**
- * Leitner-box scheduler.
- *
- * - Correct when due: move up one box.
- * - Correct before due: no promotion, so cramming cannot fake retention.
- * - Incorrect: back to box 0, counted as a lapse if the item had progressed.
- */
+// Leitner intervals: 10 minutes, then 1, 3, 7, 14, 30, 90 days.
+export const LEITNER_INTERVAL_DAYS = [
+  10 / (24 * 60),
+  1,
+  3,
+  7,
+  14,
+  30,
+  90,
+] as const;
+
 export class LeitnerScheduler implements ReviewScheduler {
-  constructor(private readonly intervalsDays: readonly number[] = DEFAULT_LEITNER_INTERVALS_DAYS) {
-    if (intervalsDays.length < 2) throw new Error("Leitner scheduler needs at least two intervals");
-  }
+  next(
+    previous: ReviewState | null,
+    outcome: AttemptOutcome,
+    identity: { learnerId: string; contentItemId: string; skill: string },
+  ): ReviewState {
+    const now = outcome.timestamp;
 
-  next(previous: ReviewState | null, outcome: AttemptOutcome): ReviewState {
-    const at = outcome.at;
-    const reviews = (previous?.reviews ?? 0) + 1;
+    if (!previous) {
+      const stage = outcome.correct ? 1 : 0;
+      const intervalDays = LEITNER_INTERVAL_DAYS[stage];
+      return {
+        learnerId: identity.learnerId,
+        contentItemId: identity.contentItemId,
+        skill: identity.skill,
+        stage,
+        intervalDays,
+        dueAt: now + Math.round(intervalDays * DAY_MS),
+        lastReviewedAt: now,
+        reviews: 1,
+        lapses: outcome.correct ? 0 : 1,
+      };
+    }
 
     if (!outcome.correct) {
-      return this.schedule(
-        0,
-        at,
-        reviews,
-        (previous?.lapses ?? 0) + (previous && previous.stage > 0 ? 1 : 0),
-      );
+      const intervalDays = LEITNER_INTERVAL_DAYS[0];
+      return {
+        ...previous,
+        stage: 0,
+        intervalDays,
+        dueAt: now + Math.round(intervalDays * DAY_MS),
+        lastReviewedAt: now,
+        reviews: previous.reviews + 1,
+        lapses: previous.lapses + (previous.stage > 0 ? 1 : 0),
+      };
     }
 
-    if (previous && at.getTime() < previous.dueAt.getTime()) {
-      return { ...previous, lastReviewedAt: at, reviews };
+    // Correct on or after due date: advance one box.
+    // Correct before due date: keep box and due date (anti-cramming).
+    const isDue = now >= previous.dueAt;
+    if (!isDue) {
+      return {
+        ...previous,
+        lastReviewedAt: now,
+        reviews: previous.reviews + 1,
+      };
     }
 
-    const stage = Math.min((previous?.stage ?? 0) + 1, this.intervalsDays.length - 1);
-    return this.schedule(stage, at, reviews, previous?.lapses ?? 0);
-  }
-
-  private schedule(stage: number, at: Date, reviews: number, lapses: number): ReviewState {
-    const intervalDays = this.intervalsDays[stage] ?? 0;
+    const nextStage = Math.min(previous.stage + 1, LEITNER_INTERVAL_DAYS.length - 1);
+    const intervalDays = LEITNER_INTERVAL_DAYS[nextStage];
     return {
-      stage,
+      ...previous,
+      stage: nextStage,
       intervalDays,
-      dueAt: new Date(at.getTime() + intervalDays * MS_PER_DAY),
-      lastReviewedAt: at,
-      reviews,
-      lapses,
+      dueAt: now + Math.round(intervalDays * DAY_MS),
+      lastReviewedAt: now,
+      reviews: previous.reviews + 1,
     };
   }
 }
 
-export function isDue(state: Pick<ReviewState, "dueAt">, now: Date): boolean {
-  return state.dueAt.getTime() <= now.getTime();
-}
-
-/** How far past due an item is, in multiples of its interval (0 when not overdue). */
-export function overdueRatio(state: Pick<ReviewState, "dueAt" | "intervalDays">, now: Date): number {
-  const overdueMs = now.getTime() - state.dueAt.getTime();
-  if (overdueMs <= 0) return 0;
-  const intervalMs = Math.max(state.intervalDays * MS_PER_DAY, 1);
-  return overdueMs / intervalMs;
-}
+export const defaultScheduler = new LeitnerScheduler();
