@@ -37,10 +37,13 @@ export async function withMigrationLock<T>(config: DatabaseConfig, task: () => P
     const client = new pg.Client({ connectionString: config.url });
     await client.connect();
     try {
-      await client.query("SELECT pg_advisory_lock($1)", [LOCK_KEY]);
+      // Transaction-scoped, so the lock is always released, also behind a
+      // transaction-mode pooler (Neon, PgBouncer) that may switch sessions.
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock($1)", [LOCK_KEY]);
       return await task();
     } finally {
-      await client.query("SELECT pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => undefined);
+      await client.query("COMMIT").catch(() => undefined);
       await client.end();
     }
   }
