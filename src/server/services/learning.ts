@@ -1,176 +1,274 @@
-import { randomUUID } from "node:crypto";
-import { and, eq, ne, or } from "drizzle-orm";
+import crypto from "node:crypto";
 import {
-  pairKey,
   recordConfusion,
   recordPairSuccess,
-  type ConfusionPairState,
-  type RemediationStatus,
-} from "@/core/analytics";
-import type { AttemptMode, ContentItem, ResponseEvaluation, SkillId } from "@/core/learning";
-import { applyAttempt, type MasteryState } from "@/core/mastery";
-import { LeitnerScheduler, type ReviewScheduler, type ReviewState } from "@/core/review";
-import { getLanguageModule } from "@/languages/registry";
-import type { Database, Transaction } from "../db/client";
-import { upsert } from "../db/dialect";
-import type { writingSamples } from "../db/schema/sqlite";
-import { toMasteryRecord, toReviewState } from "../repositories/progress";
+  canonicalPairKey,
+} from "@/core/analytics/engine";
+import type { Locale, MasteryState } from "@/core/learning/types";
+import { applyAttempt, currentMasteryState } from "@/core/mastery/engine";
+import { defaultScheduler } from "@/core/review/scheduler";
+import {
+  evaluateWritingAttempt,
+  type Stroke,
+  type WritingAnalysis,
+} from "@/handwriting/engine";
+import {
+  checkTypedResponse,
+  getJapaneseDataset,
+  type KanaData,
+  type KanjiData,
+  type PassageData,
+  type SentenceData,
+  type SituationData,
+  type VocabularyData,
+} from "@/languages/japanese/content";
+import { pickLocalized } from "@/localization/translator";
+import { getStore, saveStore } from "@/server/db/store";
 
-export interface RecordAttemptInput {
-  learnerId: string;
-  contentItemId: string;
-  skill: SkillId;
-  mode: AttemptMode;
+export type AttemptSubmission =
+  | {
+      kind: "choice";
+      contentItemId: string;
+      skill: string;
+      mode: "practice" | "review" | "assessment";
+      activityId?: string | null;
+      practiceStage?: string | null;
+      chosenItemId?: string;
+      chosenOptionIndex?: number;
+      locale: Locale;
+    }
+  | {
+      kind: "typed";
+      contentItemId: string;
+      skill: string;
+      mode: "practice" | "review" | "assessment";
+      activityId?: string | null;
+      practiceStage?: string | null;
+      response: string;
+      locale: Locale;
+    }
+  | {
+      kind: "sentence";
+      contentItemId: string;
+      skill: string;
+      mode: "practice" | "review" | "assessment";
+      activityId?: string | null;
+      practiceStage?: string | null;
+      tokens: string[];
+      locale: Locale;
+    }
+  | {
+      kind: "writing";
+      contentItemId: string;
+      skill: string;
+      mode: "practice" | "review" | "assessment";
+      activityId?: string | null;
+      practiceStage?: string | null;
+      strokes: Stroke[];
+      width: number;
+      height: number;
+      selfAssessment: "correct" | "incorrect";
+      shapeScore?: number | null;
+      locale: Locale;
+    }
+  | {
+      kind: "text_writing";
+      contentItemId: string;
+      skill: string;
+      mode: "practice" | "review" | "assessment";
+      activityId?: string | null;
+      practiceStage?: string | null;
+      rating: "correct" | "partly" | "incorrect";
+      locale: Locale;
+    };
+
+export interface AttemptResultFeedback {
   correct: boolean;
   score: number;
-  response?: string | null;
-  responseMs?: number | null;
-  activityId?: string | null;
-  /** The Practice stage this attempt trains ("<skill>.<stage>"), when it belongs to Practice. */
-  practiceStage?: string | null;
-  /** Another item the learner gave the answer for, e.g. a similar-looking character. */
-  confusedWithItemId?: string | null;
-  writingSample?: Omit<typeof writingSamples.$inferInsert, "attemptId">;
-  at?: Date;
+  expectedAnswer: string;
+  confusedWithId?: string;
+  beforeState: MasteryState;
+  afterState: MasteryState;
+  nextDueAt: number;
+  writingAnalysis?: WritingAnalysis;
 }
 
-export interface RecordAttemptResult {
-  attemptId: string;
-  previousMasteryState: MasteryState;
-  masteryState: MasteryState;
-  review: ReviewState;
-}
+export function recordAttempt(input: AttemptSubmission): AttemptResultFeedback {
+  const ds = getJapaneseDataset();
+  const store = getStore();
+  const now = Date.now();
+  const item = ds.itemsById.get(input.contentItemId);
+  if (!item) {
+    throw new Error(`Unknown content item: ${input.contentItemId}`);
+  }
 
-const defaultScheduler = new LeitnerScheduler();
+  let correct = false;
+  let score = 0;
+  let expectedAnswer = "";
+  let confusedWithId: string | undefined;
+  let rawResponse: string | null = null;
+  let writingAnalysis: WritingAnalysis | undefined;
 
-/** Grade a typed response using the item's language module. */
-export function evaluateTypedResponse(
-  item: ContentItem,
-  skill: SkillId,
-  response: string,
-): ResponseEvaluation | null {
-  return getLanguageModule(item.languageCode).evaluateResponse(item, skill, response);
-}
-
-/**
- * Persist an attempt and update the review schedule and mastery in one
- * transaction. This is the single write path for learning evidence.
- */
-export async function recordAttempt(
-  db: Database,
-  input: RecordAttemptInput,
-  scheduler: ReviewScheduler = defaultScheduler,
-): Promise<RecordAttemptResult> {
-  const at = input.at ?? new Date();
-  const outcome = { correct: input.correct, score: input.score, at };
-  const key = { learnerId: input.learnerId, contentItemId: input.contentItemId, skill: input.skill };
-  const where = (t: typeof mastery | typeof reviewSchedule) =>
-    and(eq(t.learnerId, key.learnerId), eq(t.contentItemId, key.contentItemId), eq(t.skill, key.skill));
-
-  const { learningAttempts, mastery, reviewSchedule, writingSamples } = db.t;
-
-  return db.transaction(async (tx) => {
-    const attemptId = randomUUID();
-    await tx.insert(learningAttempts).values({
-      id: attemptId,
-      ...key,
-      mode: input.mode,
-      correct: input.correct,
-      score: input.score,
-      response: input.response ?? null,
-      responseMs: input.responseMs ?? null,
-      activityId: input.activityId ?? null,
-      practiceStage: input.practiceStage ?? null,
-      createdAt: at,
+  if (input.kind === "choice") {
+    if (item.type === "ja.passage") {
+      const p = item.data as unknown as PassageData;
+      const chosenIdx = input.chosenOptionIndex ?? -1;
+      correct = chosenIdx === p.answer;
+      score = correct ? 1 : 0;
+      expectedAnswer = p.comprehension[input.locale]?.options[p.answer] ?? "";
+      rawResponse = String(chosenIdx);
+    } else {
+      const chosenId = input.chosenItemId ?? "";
+      correct = chosenId === item.id;
+      score = correct ? 1 : 0;
+      rawResponse = chosenId;
+      if (!correct && chosenId && ds.itemsById.has(chosenId)) {
+        confusedWithId = chosenId;
+      }
+      if (item.type === "ja.kana") {
+        expectedAnswer = (item.data as unknown as KanaData).kana;
+      } else if (item.type === "ja.vocabulary") {
+        const v = item.data as unknown as VocabularyData;
+        expectedAnswer = pickLocalized(v.meaning, input.locale);
+      } else if (item.type === "ja.kanji") {
+        const k = item.data as unknown as KanjiData;
+        if (input.skill === "ja.kanji.reading") {
+          expectedAnswer = [...k.onyomi, ...k.kunyomi].join(" · ");
+        } else {
+          expectedAnswer = pickLocalized(k.meanings, input.locale);
+        }
+      } else if (item.type === "ja.sentence") {
+        const s = item.data as unknown as SentenceData;
+        expectedAnswer = pickLocalized(s.translation, input.locale);
+      } else if (item.type === "ja.native") {
+        const n = item.data as unknown as { translation: Record<Locale, string> };
+        expectedAnswer = pickLocalized(n.translation, input.locale);
+      }
+    }
+  } else if (input.kind === "typed") {
+    const graded = checkTypedResponse(item, input.response);
+    correct = graded.correct;
+    score = correct ? 1 : 0;
+    expectedAnswer = graded.expected;
+    confusedWithId = graded.matchedOtherId;
+    rawResponse = input.response;
+  } else if (input.kind === "sentence") {
+    const s = item.data as unknown as SentenceData;
+    const expected = s.tokens.join("");
+    const actual = input.tokens.join("");
+    correct = actual === expected;
+    score = correct ? 1 : 0;
+    expectedAnswer = s.text;
+    rawResponse = input.tokens.join(" ");
+  } else if (input.kind === "writing") {
+    let expectedStrokeCounts: number[] = [];
+    if (item.type === "ja.kana") {
+      const k = item.data as unknown as KanaData;
+      expectedStrokeCounts = [k.strokeCount, ...(k.alternateStrokeCounts ?? [])];
+      expectedAnswer = k.kana;
+    } else if (item.type === "ja.kanji") {
+      const k = item.data as unknown as KanjiData;
+      expectedStrokeCounts = [k.strokeCount];
+      expectedAnswer = k.character;
+    }
+    writingAnalysis = evaluateWritingAttempt({
+      strokes: input.strokes,
+      width: input.width,
+      height: input.height,
+      expectedStrokeCounts,
+      selfAssessment: input.selfAssessment,
+      shapeScore: input.shapeScore,
     });
-    if (input.writingSample) {
-      await tx.insert(writingSamples).values({ attemptId, ...input.writingSample });
-    }
-
-    const [reviewRow] = await tx.select().from(reviewSchedule).where(where(reviewSchedule)).limit(1);
-    const review = scheduler.next(toReviewState(reviewRow), outcome);
-    await upsert(
-      db,
-      tx,
-      reviewSchedule,
-      { ...key, ...review },
-      {
-        target: [reviewSchedule.learnerId, reviewSchedule.contentItemId, reviewSchedule.skill],
-        set: review,
-      },
-    );
-
-    const [masteryRow] = await tx.select().from(mastery).where(where(mastery)).limit(1);
-    const previous = toMasteryRecord(masteryRow);
-    const next = applyAttempt(previous, outcome, review);
-    await upsert(
-      db,
-      tx,
-      mastery,
-      { ...key, ...next },
-      {
-        target: [mastery.learnerId, mastery.contentItemId, mastery.skill],
-        set: next,
-      },
-    );
-
-    await updateConfusionPairs(db, tx, input, at);
-
-    return { attemptId, previousMasteryState: previous.state, masteryState: next.state, review };
-  });
-}
-
-/**
- * A confusion strengthens the pair; a correct answer on either item counts
- * toward resolving every open pair it belongs to.
- */
-async function updateConfusionPairs(
-  db: Database,
-  tx: Transaction,
-  input: RecordAttemptInput,
-  at: Date,
-): Promise<void> {
-  const t = db.t.confusionPairs;
-  const toState = (row: typeof t.$inferSelect): ConfusionPairState => ({
-    ...row,
-    status: row.status as RemediationStatus,
-  });
-
-  if (!input.correct && input.confusedWithItemId && input.confusedWithItemId !== input.contentItemId) {
-    const [itemA, itemB] = pairKey(input.contentItemId, input.confusedWithItemId);
-    const [row] = await tx
-      .select()
-      .from(t)
-      .where(and(eq(t.learnerId, input.learnerId), eq(t.itemA, itemA), eq(t.itemB, itemB)))
-      .limit(1);
-    const next = recordConfusion(row ? toState(row) : null, itemA, itemB, at);
-    await upsert(
-      db,
-      tx,
-      t,
-      { learnerId: input.learnerId, ...next },
-      { target: [t.learnerId, t.itemA, t.itemB], set: next },
-    );
-    return;
-  }
-
-  if (input.correct) {
-    const rows = await tx
-      .select()
-      .from(t)
-      .where(
-        and(
-          eq(t.learnerId, input.learnerId),
-          ne(t.status, "resolved"),
-          or(eq(t.itemA, input.contentItemId), eq(t.itemB, input.contentItemId)),
-        ),
-      );
-    for (const row of rows) {
-      const next = recordPairSuccess(toState(row));
-      await tx
-        .update(t)
-        .set({ correctSinceError: next.correctSinceError, status: next.status })
-        .where(and(eq(t.learnerId, row.learnerId), eq(t.itemA, row.itemA), eq(t.itemB, row.itemB)));
+    correct = input.selfAssessment === "correct" && input.strokes.length > 0;
+    score = !correct
+      ? 0
+      : writingAnalysis.quality === "needs_improvement"
+        ? 0.65
+        : 1;
+    rawResponse = JSON.stringify({
+      strokesCount: input.strokes.length,
+      quality: writingAnalysis.quality,
+    });
+  } else if (input.kind === "text_writing") {
+    correct = input.rating === "correct" || input.rating === "partly";
+    score = input.rating === "correct" ? 1 : input.rating === "partly" ? 0.65 : 0;
+    rawResponse = input.rating;
+    if (item.type === "ja.vocabulary") {
+      const v = item.data as unknown as VocabularyData;
+      expectedAnswer = v.kanji ? `${v.kanji} (${v.kana})` : v.kana;
+    } else if (item.type === "ja.sentence") {
+      expectedAnswer = (item.data as unknown as SentenceData).text;
+    } else if (item.type === "ja.situation") {
+      expectedAnswer = (item.data as unknown as SituationData).model;
     }
   }
+
+  const pairKey = `${input.contentItemId}::${input.skill}`;
+  const prevMastery = store.mastery[pairKey] ?? null;
+  const prevReview = store.reviewSchedule[pairKey] ?? null;
+  const beforeState = currentMasteryState(prevMastery, prevReview, now);
+
+  const outcome = { correct, score, timestamp: now };
+  const identity = {
+    learnerId: store.learner.id,
+    contentItemId: input.contentItemId,
+    skill: input.skill,
+  };
+
+  const nextReview = defaultScheduler.next(prevReview, outcome, identity);
+  const nextMastery = applyAttempt(prevMastery, outcome, nextReview, identity);
+
+  store.reviewSchedule[pairKey] = nextReview;
+  store.mastery[pairKey] = nextMastery;
+
+  store.attempts.push({
+    id: crypto.randomUUID(),
+    learnerId: store.learner.id,
+    contentItemId: input.contentItemId,
+    skill: input.skill,
+    mode: input.mode,
+    activityId: input.activityId ?? null,
+    practiceStage: input.practiceStage ?? null,
+    correct,
+    score,
+    response: rawResponse,
+    createdAt: now,
+  });
+
+  if (!correct && confusedWithId) {
+    const [a, b] = canonicalPairKey(item.id, confusedWithId);
+    const cpKey = `${store.learner.id}::${a}::${b}::${input.skill}`;
+    store.confusionPairs[cpKey] = recordConfusion(
+      store.confusionPairs[cpKey] ?? null,
+      {
+        learnerId: store.learner.id,
+        itemAId: item.id,
+        itemBId: confusedWithId,
+        skill: input.skill,
+      },
+      now,
+    );
+  } else if (correct) {
+    for (const [cpKey, pair] of Object.entries(store.confusionPairs)) {
+      if (
+        pair.skill === input.skill &&
+        (pair.itemAId === item.id || pair.itemBId === item.id)
+      ) {
+        store.confusionPairs[cpKey] = recordPairSuccess(pair);
+      }
+    }
+  }
+
+  saveStore();
+
+  return {
+    correct,
+    score,
+    expectedAnswer,
+    confusedWithId,
+    beforeState,
+    afterState: nextMastery.state,
+    nextDueAt: nextReview.dueAt,
+    writingAnalysis,
+  };
 }
