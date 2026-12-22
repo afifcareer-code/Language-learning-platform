@@ -9,7 +9,7 @@ import {
 } from "@/languages/japanese/kanji/schema";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
 import { japanese } from "@/languages/japanese";
 import { expandLessonActivities, type LessonItems } from "@/languages/japanese/curriculum/activities";
 import {
@@ -78,8 +78,8 @@ import {
   type VocabularyTranslation,
 } from "@/languages/japanese/vocabulary/schema";
 import { fillPlaceholders } from "@/localization/content";
-import type { Database, Transaction } from "../db/client";
-import { upsert } from "../db/dialect";
+import type { Database } from "../db/client";
+import { chunk, upsertMany } from "../db/dialect";
 
 async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));
@@ -319,198 +319,194 @@ export async function seedJapanese(
   let lessonCount = 0;
   let activityCount = 0;
 
-  const translate = async <
-    T extends typeof t.levelTranslations | typeof t.courseTranslations | typeof t.lessonTranslations,
-  >(
-    tx: Transaction,
-    table: T,
+  // Rows are collected first and written in batches below, parents before children.
+  const rows = {
+    levels: [] as (typeof t.levels.$inferInsert)[],
+    levelTranslations: [] as (typeof t.levelTranslations.$inferInsert)[],
+    contentItems: [] as (typeof t.contentItems.$inferInsert)[],
+    contentItemTranslations: [] as (typeof t.contentItemTranslations.$inferInsert)[],
+    courses: [] as (typeof t.courses.$inferInsert)[],
+    courseTranslations: [] as (typeof t.courseTranslations.$inferInsert)[],
+    lessons: [] as (typeof t.lessons.$inferInsert)[],
+    lessonTranslations: [] as (typeof t.lessonTranslations.$inferInsert)[],
+    lessonItems: [] as (typeof t.lessonItems.$inferInsert)[],
+    activities: [] as (typeof t.activities.$inferInsert)[],
+    activityItems: [] as (typeof t.activityItems.$inferInsert)[],
+    activityTranslations: [] as (typeof t.activityTranslations.$inferInsert)[],
+  };
+
+  /** One translation row per locale, for the row identified by `key`. */
+  const translate = <R>(
+    into: R[],
     key: Record<string, string>,
-    keyColumn: T["_"]["columns"][keyof T["_"]["columns"]],
     texts: Record<string, Record<string, string | null>>,
   ) => {
-    for (const [locale, fields] of Object.entries(texts)) {
-      await upsert(db, tx, table, { ...key, locale, ...fields } as never, {
-        target: [keyColumn as never, table.locale],
-        set: fields as never,
-      });
-    }
+    for (const [locale, fields] of Object.entries(texts)) into.push({ ...key, locale, ...fields } as R);
   };
+
+  const levelIdBySlug = new Map<string, string>();
+  for (const [sortOrder, level] of levels.levels.entries()) {
+    const id = `ja.level.${level.slug}`;
+    const row = {
+      languageCode: japanese.code,
+      slug: level.slug,
+      frameworkLevel: level.frameworkLevel,
+      sortOrder,
+    };
+    rows.levels.push({ id, ...row });
+    translate(
+      rows.levelTranslations,
+      { levelId: id },
+      byLocale({ title: level.title, description: level.description }),
+    );
+    levelIdBySlug.set(level.slug, id);
+  }
+
+  const orderInType = new Map<string, number>();
+  for (const item of items) {
+    const levelId = levelIdBySlug.get(item.level);
+    if (!levelId) throw new Error(`Item "${item.key}" references unknown level "${item.level}"`);
+    const sortOrder = orderInType.get(item.type) ?? 0;
+    orderInType.set(item.type, sortOrder + 1);
+    const row = {
+      languageCode: japanese.code,
+      type: item.type,
+      key: item.key,
+      data: item.data,
+      tags: item.tags,
+      sortOrder,
+      levelId,
+    };
+    rows.contentItems.push({ id: item.id, ...row });
+    for (const [locale, data] of Object.entries(item.translations)) {
+      rows.contentItemTranslations.push({ contentItemId: item.id, locale, data });
+    }
+  }
+
+  for (const [courseIndex, course] of courseFiles.entries()) {
+    const courseId = `ja.course.${course.slug}`;
+    const levelId = levelIdBySlug.get(course.level);
+    if (!levelId) throw new Error(`Course "${course.slug}" references unknown level "${course.level}"`);
+    const courseRow = { languageCode: japanese.code, levelId, slug: course.slug, sortOrder: courseIndex };
+    rows.courses.push({ id: courseId, ...courseRow });
+    translate(
+      rows.courseTranslations,
+      { courseId },
+      byLocale({ title: course.title, description: course.description }),
+    );
+
+    for (const [lessonIndex, lesson] of course.lessons.entries()) {
+      const lessonId = `ja.lesson.${lesson.slug}`;
+      const lessonItems = lesson.items.map((key) => {
+        const item = byKey.get(key);
+        if (!item) throw new Error(`Lesson "${lesson.slug}" references unknown item "${key}"`);
+        return item;
+      });
+      const itemsByType: Record<string, LessonItems> = {};
+      for (const item of lessonItems) {
+        const group = (itemsByType[item.type] ??= { ids: [], characters: "" });
+        group.ids.push(item.id);
+        group.characters = group.characters ? `${group.characters} ${item.display}` : item.display;
+      }
+      const kanaData = lessonItems.find((i) => i.type === KANA_CONTENT_TYPE)?.data as
+        KanaItemData | undefined;
+
+      // The lesson's own objective, or the course's objective template.
+      const objective =
+        lesson.objective ??
+        (course.lessonObjective
+          ? Object.fromEntries(
+              Object.entries(course.lessonObjective).map(([locale, text]) => [
+                locale,
+                fillPlaceholders(text, {
+                  characters: itemsByType[KANA_CONTENT_TYPE]?.characters ?? "",
+                  lesson: lesson.title[locale] ?? lesson.title.en ?? "",
+                }),
+              ]),
+            )
+          : undefined);
+
+      const lessonRow = { courseId, slug: lesson.slug, sortOrder: lessonIndex };
+      rows.lessons.push({ id: lessonId, ...lessonRow });
+      translate(
+        rows.lessonTranslations,
+        { lessonId },
+        byLocale({ title: lesson.title, description: lesson.situation, objective }),
+      );
+
+      rows.lessonItems.push(
+        ...lessonItems.map((item, sortOrder) => ({ lessonId, contentItemId: item.id, sortOrder })),
+      );
+
+      const activities = expandLessonActivities(
+        { ...lesson, id: lessonId },
+        templates.get(course.activityTemplates)!,
+        { itemsByType, scriptName: kanaData ? scriptNames(kanaData.script) : undefined },
+      );
+      for (const { definition: a, text } of activities) {
+        const row = {
+          languageCode: a.languageCode,
+          lessonId: a.lessonId,
+          type: a.type,
+          skill: a.skill,
+          difficulty: a.difficulty,
+          evaluation: a.evaluation,
+          successCriteria: [...a.successCriteria],
+          passScore: a.passScore,
+          targetMastery: a.targetMastery,
+          sortOrder: a.sortOrder,
+        };
+        rows.activities.push({ id: a.id, ...row });
+        rows.activityItems.push(
+          ...a.contentItemIds.map((contentItemId, sortOrder) => ({
+            activityId: a.id,
+            contentItemId,
+            sortOrder,
+          })),
+        );
+        for (const [locale, fields] of Object.entries(text)) {
+          rows.activityTranslations.push({ activityId: a.id, locale, ...fields });
+        }
+        activityCount++;
+      }
+      lessonCount++;
+    }
+  }
 
   // One transaction, so a running app never sees a half-seeded curriculum.
   // The language row itself comes from the platform catalog (seedLanguageCatalog).
   await db.transaction(async (tx) => {
-    const levelIdBySlug = new Map<string, string>();
-    for (const [sortOrder, level] of levels.levels.entries()) {
-      const id = `ja.level.${level.slug}`;
-      const row = {
-        languageCode: japanese.code,
-        slug: level.slug,
-        frameworkLevel: level.frameworkLevel,
-        sortOrder,
-      };
-      await upsert(db, tx, t.levels, { id, ...row }, { target: [t.levels.id], set: row });
-      await translate(
-        tx,
-        t.levelTranslations,
-        { levelId: id },
-        t.levelTranslations.levelId,
-        byLocale({ title: level.title, description: level.description }),
-      );
-      levelIdBySlug.set(level.slug, id);
-    }
-
-    const orderInType = new Map<string, number>();
-    for (const item of items) {
-      const levelId = levelIdBySlug.get(item.level);
-      if (!levelId) throw new Error(`Item "${item.key}" references unknown level "${item.level}"`);
-      const sortOrder = orderInType.get(item.type) ?? 0;
-      orderInType.set(item.type, sortOrder + 1);
-      const row = {
-        languageCode: japanese.code,
-        type: item.type,
-        key: item.key,
-        data: item.data,
-        tags: item.tags,
-        sortOrder,
-        levelId,
-      };
-      await upsert(
-        db,
-        tx,
-        t.contentItems,
-        { id: item.id, ...row },
-        { target: [t.contentItems.id], set: row },
-      );
-      for (const [locale, data] of Object.entries(item.translations)) {
-        await upsert(
-          db,
-          tx,
-          t.contentItemTranslations,
-          { contentItemId: item.id, locale, data },
-          {
-            target: [t.contentItemTranslations.contentItemId, t.contentItemTranslations.locale],
-            set: { data },
-          },
-        );
-      }
-    }
-
-    for (const [courseIndex, course] of courseFiles.entries()) {
-      const courseId = `ja.course.${course.slug}`;
-      const levelId = levelIdBySlug.get(course.level);
-      if (!levelId) throw new Error(`Course "${course.slug}" references unknown level "${course.level}"`);
-      const courseRow = { languageCode: japanese.code, levelId, slug: course.slug, sortOrder: courseIndex };
-      await upsert(
-        db,
-        tx,
-        t.courses,
-        { id: courseId, ...courseRow },
-        { target: [t.courses.id], set: courseRow },
-      );
-      await translate(
-        tx,
-        t.courseTranslations,
-        { courseId },
-        t.courseTranslations.courseId,
-        byLocale({ title: course.title, description: course.description }),
-      );
-
-      for (const [lessonIndex, lesson] of course.lessons.entries()) {
-        const lessonId = `ja.lesson.${lesson.slug}`;
-        const lessonItems = lesson.items.map((key) => {
-          const item = byKey.get(key);
-          if (!item) throw new Error(`Lesson "${lesson.slug}" references unknown item "${key}"`);
-          return item;
-        });
-        const itemsByType: Record<string, LessonItems> = {};
-        for (const item of lessonItems) {
-          const group = (itemsByType[item.type] ??= { ids: [], characters: "" });
-          group.ids.push(item.id);
-          group.characters = group.characters ? `${group.characters} ${item.display}` : item.display;
-        }
-        const kanaData = lessonItems.find((i) => i.type === KANA_CONTENT_TYPE)?.data as
-          KanaItemData | undefined;
-
-        // The lesson's own objective, or the course's objective template.
-        const objective =
-          lesson.objective ??
-          (course.lessonObjective
-            ? Object.fromEntries(
-                Object.entries(course.lessonObjective).map(([locale, text]) => [
-                  locale,
-                  fillPlaceholders(text, {
-                    characters: itemsByType[KANA_CONTENT_TYPE]?.characters ?? "",
-                    lesson: lesson.title[locale] ?? lesson.title.en ?? "",
-                  }),
-                ]),
-              )
-            : undefined);
-
-        const lessonRow = { courseId, slug: lesson.slug, sortOrder: lessonIndex };
-        await upsert(
-          db,
-          tx,
-          t.lessons,
-          { id: lessonId, ...lessonRow },
-          { target: [t.lessons.id], set: lessonRow },
-        );
-        await translate(
-          tx,
-          t.lessonTranslations,
-          { lessonId },
-          t.lessonTranslations.lessonId,
-          byLocale({ title: lesson.title, description: lesson.situation, objective }),
-        );
-
-        await tx.delete(t.lessonItems).where(eq(t.lessonItems.lessonId, lessonId));
-        await tx
-          .insert(t.lessonItems)
-          .values(lessonItems.map((item, sortOrder) => ({ lessonId, contentItemId: item.id, sortOrder })));
-
-        const activities = expandLessonActivities(
-          { ...lesson, id: lessonId },
-          templates.get(course.activityTemplates)!,
-          { itemsByType, scriptName: kanaData ? scriptNames(kanaData.script) : undefined },
-        );
-        for (const { definition: a, text } of activities) {
-          const row = {
-            languageCode: a.languageCode,
-            lessonId: a.lessonId,
-            type: a.type,
-            skill: a.skill,
-            difficulty: a.difficulty,
-            evaluation: a.evaluation,
-            successCriteria: [...a.successCriteria],
-            passScore: a.passScore,
-            targetMastery: a.targetMastery,
-            sortOrder: a.sortOrder,
-          };
-          await upsert(db, tx, t.activities, { id: a.id, ...row }, { target: [t.activities.id], set: row });
-          await tx.delete(t.activityItems).where(eq(t.activityItems.activityId, a.id));
-          await tx.insert(t.activityItems).values(
-            a.contentItemIds.map((contentItemId, sortOrder) => ({
-              activityId: a.id,
-              contentItemId,
-              sortOrder,
-            })),
-          );
-          for (const [locale, fields] of Object.entries(text)) {
-            await upsert(
-              db,
-              tx,
-              t.activityTranslations,
-              { activityId: a.id, locale, ...fields },
-              {
-                target: [t.activityTranslations.activityId, t.activityTranslations.locale],
-                set: fields,
-              },
-            );
-          }
-          activityCount++;
-        }
-        lessonCount++;
-      }
-    }
+    await upsertMany(db, tx, t.levels, rows.levels, [t.levels.id]);
+    await upsertMany(db, tx, t.levelTranslations, rows.levelTranslations, [
+      t.levelTranslations.levelId,
+      t.levelTranslations.locale,
+    ]);
+    await upsertMany(db, tx, t.contentItems, rows.contentItems, [t.contentItems.id]);
+    await upsertMany(db, tx, t.contentItemTranslations, rows.contentItemTranslations, [
+      t.contentItemTranslations.contentItemId,
+      t.contentItemTranslations.locale,
+    ]);
+    await upsertMany(db, tx, t.courses, rows.courses, [t.courses.id]);
+    await upsertMany(db, tx, t.courseTranslations, rows.courseTranslations, [
+      t.courseTranslations.courseId,
+      t.courseTranslations.locale,
+    ]);
+    await upsertMany(db, tx, t.lessons, rows.lessons, [t.lessons.id]);
+    await upsertMany(db, tx, t.lessonTranslations, rows.lessonTranslations, [
+      t.lessonTranslations.lessonId,
+      t.lessonTranslations.locale,
+    ]);
+    for (const ids of chunk(rows.lessons.map((l) => l.id)))
+      await tx.delete(t.lessonItems).where(inArray(t.lessonItems.lessonId, ids));
+    for (const batch of chunk(rows.lessonItems)) await tx.insert(t.lessonItems).values(batch);
+    await upsertMany(db, tx, t.activities, rows.activities, [t.activities.id]);
+    for (const ids of chunk(rows.activities.map((a) => a.id)))
+      await tx.delete(t.activityItems).where(inArray(t.activityItems.activityId, ids));
+    for (const batch of chunk(rows.activityItems)) await tx.insert(t.activityItems).values(batch);
+    await upsertMany(db, tx, t.activityTranslations, rows.activityTranslations, [
+      t.activityTranslations.activityId,
+      t.activityTranslations.locale,
+    ]);
 
     // Remove courses no longer in the data (e.g. after a course was split).
     // Their lessons were moved to the new courses above, so nothing cascades.
