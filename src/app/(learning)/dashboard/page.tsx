@@ -11,7 +11,9 @@ import { getPracticeOverview } from "@/server/services/practice-skills";
 import { activityHref, confusionHref, reviewHref, weakItemsHref } from "@/features/practice/routes";
 import { languageName, masteryLabels, skillDescription, skillLabel } from "@/localization/labels";
 import { getI18n } from "@/localization/server";
+import { sessionAccount } from "@/server/auth/session";
 import { getContext } from "@/server/context";
+import { readEnv } from "@/server/env";
 import { getCurrentOverview, requireLearningContext } from "@/server/learning-context";
 import { getContentItems } from "@/server/repositories/content";
 import { locateLesson } from "@/server/repositories/curriculum";
@@ -73,6 +75,7 @@ export default async function DashboardPage() {
     }
   };
 
+  const isGuest = readEnv().AUTH_MODE === "accounts" && (await sessionAccount(db))?.role === "guest";
   const readiness = overview.readiness;
   const labels = masteryLabels(t);
 
@@ -87,6 +90,14 @@ export default async function DashboardPage() {
           </Link>
         }
       />
+      {isGuest && (
+        <p className="mb-6 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+          {t("auth.guest.notice")}{" "}
+          <Link href="/signup" className="font-medium text-accent">
+            {t("auth.signup.title")}
+          </Link>
+        </p>
+      )}
 
       <div className="grid gap-4 md:gap-6">
         <LearningProgress

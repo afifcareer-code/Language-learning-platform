@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, lt, notInArray } from "drizzle-orm";
 import type { Database } from "../db/client";
 import { LOCAL_LEARNER_ID, type Learner } from "../repositories/learners";
 import { readEnv } from "../env";
@@ -23,6 +23,34 @@ export function normalizeEmail(email: string): string {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Guests get a placeholder address on a reserved domain that can never receive mail or sign up. */
+const GUEST_EMAIL_DOMAIN = "@guest.invalid";
+/** Not a password hash, so no password ever matches it. */
+const NO_PASSWORD = "none";
+
+/** Validate sign-up input, check that the email is free and hash the password. */
+async function prepareCredentials(
+  db: Database,
+  input: { email: string; password: string; displayName: string },
+): Promise<{ email: string; name: string; passwordHash: string }> {
+  const email = normalizeEmail(input.email);
+  const name = input.displayName.trim();
+  if (email.length > 190 || !EMAIL.test(email) || email.endsWith(GUEST_EMAIL_DOMAIN))
+    throw new AccountError("invalid_email");
+  if (input.password.length < MIN_PASSWORD_LENGTH || input.password.length > MAX_PASSWORD_LENGTH)
+    throw new AccountError("weak_password");
+  if (name.length < 1 || name.length > 80) throw new AccountError("invalid_name");
+
+  const { accounts } = db.t;
+  const [existing] = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(eq(accounts.email, email))
+    .limit(1);
+  if (existing) throw new AccountError("email_taken");
+  return { email, name, passwordHash: await hashPassword(input.password) };
+}
+
 /**
  * Create an account and its learner. The first account takes over the original
  * single-user learner when nobody owns it yet, so existing progress is kept.
@@ -31,22 +59,8 @@ export async function createAccount(
   db: Database,
   input: { email: string; password: string; displayName: string },
 ): Promise<{ accountId: string; learnerId: string }> {
-  const email = normalizeEmail(input.email);
-  const name = input.displayName.trim();
-  if (email.length > 190 || !EMAIL.test(email)) throw new AccountError("invalid_email");
-  if (input.password.length < MIN_PASSWORD_LENGTH || input.password.length > MAX_PASSWORD_LENGTH)
-    throw new AccountError("weak_password");
-  if (name.length < 1 || name.length > 80) throw new AccountError("invalid_name");
-
+  const { email, name, passwordHash } = await prepareCredentials(db, input);
   const { accounts, learners } = db.t;
-  const [existing] = await db
-    .select({ id: accounts.id })
-    .from(accounts)
-    .where(eq(accounts.email, email))
-    .limit(1);
-  if (existing) throw new AccountError("email_taken");
-
-  const passwordHash = await hashPassword(input.password);
   const accountId = randomUUID();
   return db.transaction(async (tx) => {
     const [legacy] = await tx.select().from(learners).where(eq(learners.id, LOCAL_LEARNER_ID)).limit(1);
@@ -64,6 +78,98 @@ export async function createAccount(
     await tx.insert(accounts).values({ id: accountId, learnerId, email, passwordHash });
     return { accountId, learnerId };
   });
+}
+
+/**
+ * Start learning without signing up: an account with no usable email or password, reachable only
+ * through its session cookie. It always gets a new learner and never claims the original one.
+ */
+export async function createGuest(
+  db: Database,
+  displayName: string,
+  now = new Date(),
+): Promise<{ accountId: string; learnerId: string }> {
+  const { accounts, learners } = db.t;
+  const accountId = randomUUID();
+  const learnerId = randomUUID();
+  await db.transaction(async (tx) => {
+    await tx.insert(learners).values({ id: learnerId, displayName, targetLanguage: "ja" });
+    await tx.insert(accounts).values({
+      id: accountId,
+      learnerId,
+      email: `${accountId}${GUEST_EMAIL_DOMAIN}`,
+      passwordHash: NO_PASSWORD,
+      role: "guest",
+      createdAt: now,
+    });
+  });
+  return { accountId, learnerId };
+}
+
+/** Turn a guest into a full account. The learner stays the same, so all progress is kept. */
+export async function upgradeGuest(
+  db: Database,
+  accountId: string,
+  input: { email: string; password: string; displayName: string },
+): Promise<void> {
+  const { email, name, passwordHash } = await prepareCredentials(db, input);
+  const { accounts, learners } = db.t;
+  await db.transaction(async (tx) => {
+    const [guest] = await tx
+      .select({ learnerId: accounts.learnerId })
+      .from(accounts)
+      .where(and(eq(accounts.id, accountId), eq(accounts.role, "guest")))
+      .limit(1);
+    if (!guest) throw new Error("Not a guest account");
+    await tx.update(accounts).set({ email, passwordHash, role: "learner" }).where(eq(accounts.id, accountId));
+    await tx.update(learners).set({ displayName: name }).where(eq(learners.id, guest.learnerId));
+  });
+}
+
+/** Delete a guest and everything it did. Does nothing for a real account. */
+export async function deleteGuest(db: Database, accountId: string): Promise<void> {
+  const t = db.t;
+  await db.transaction(async (tx) => {
+    const [guest] = await tx
+      .select({ learnerId: t.accounts.learnerId })
+      .from(t.accounts)
+      .where(and(eq(t.accounts.id, accountId), eq(t.accounts.role, "guest")))
+      .limit(1);
+    if (!guest) return;
+    const id = guest.learnerId;
+    // Children first. Writing samples, assessment results and sessions cascade.
+    await tx.delete(t.confusionPairs).where(eq(t.confusionPairs.learnerId, id));
+    await tx.delete(t.reviewSchedule).where(eq(t.reviewSchedule.learnerId, id));
+    await tx.delete(t.mastery).where(eq(t.mastery.learnerId, id));
+    await tx.delete(t.assessmentAttempts).where(eq(t.assessmentAttempts.learnerId, id));
+    await tx.delete(t.learningAttempts).where(eq(t.learningAttempts.learnerId, id));
+    await tx.delete(t.learningSessions).where(eq(t.learningSessions.learnerId, id));
+    await tx.delete(t.learnerLanguages).where(eq(t.learnerLanguages.learnerId, id));
+    await tx.delete(t.accounts).where(eq(t.accounts.id, accountId));
+    await tx.delete(t.learners).where(eq(t.learners.id, id));
+  });
+}
+
+/** Delete guests whose session has expired: nobody can reach them any more. A few at a time. */
+export async function deleteExpiredGuests(db: Database, now = new Date(), limit = 5): Promise<number> {
+  const { accounts, accountSessions } = db.t;
+  const active = db
+    .select({ id: accountSessions.accountId })
+    .from(accountSessions)
+    .where(gt(accountSessions.expiresAt, now));
+  const expired = await db
+    .select({ id: accounts.id })
+    .from(accounts)
+    .where(
+      and(
+        eq(accounts.role, "guest"),
+        lt(accounts.createdAt, new Date(now.getTime() - SESSION_DAYS * 86_400_000)),
+        notInArray(accounts.id, active),
+      ),
+    )
+    .limit(limit);
+  for (const { id } of expired) await deleteGuest(db, id);
+  return expired.length;
 }
 
 // A fixed hash to compare against when the email is unknown, so timing does not reveal accounts.
@@ -100,7 +206,7 @@ function tokenHash(token: string): string {
     : createHash("sha256").update(token).digest("hex");
 }
 
-export type AccountRole = "learner" | "admin";
+export type AccountRole = "learner" | "admin" | "guest";
 
 /** The signed-in account behind a session token, with its role. */
 export async function accountForSession(
@@ -115,7 +221,7 @@ export async function accountForSession(
     .innerJoin(accounts, eq(accounts.id, accountSessions.accountId))
     .where(and(eq(accountSessions.tokenHash, tokenHash(token)), gt(accountSessions.expiresAt, now)))
     .limit(1);
-  return row ? { ...row, role: row.role === "admin" ? "admin" : "learner" } : null;
+  return row ? { ...row, role: row.role === "admin" || row.role === "guest" ? row.role : "learner" } : null;
 }
 
 /**

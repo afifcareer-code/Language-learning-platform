@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { AuthForm } from "@/features/auth/auth-form";
 import { getI18n } from "@/localization/server";
+import { getContextOrNull } from "@/server/context";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
   return { title: t("auth.signup.title") };
 }
 
-export default function Page() {
-  return <AuthForm mode="signup" />;
+export default async function Page() {
+  // The layout only lets a signed-in learner through when it is a guest.
+  const isGuest = (await getContextOrNull()).learner !== null;
+  return <AuthForm mode="signup" isGuest={isGuest} />;
 }

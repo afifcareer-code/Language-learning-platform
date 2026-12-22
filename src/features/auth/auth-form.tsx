@@ -5,12 +5,12 @@ import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useT } from "@/localization/client";
-import { logIn, signUp, type AuthState } from "./actions";
+import { continueAsGuest, logIn, signUp, type AuthState } from "./actions";
 
 const INPUT =
   "mt-2 min-h-12 w-full rounded-xl border border-line bg-paper px-4 outline-none focus:border-accent";
 
-export function AuthForm({ mode }: { mode: "login" | "signup" }) {
+export function AuthForm({ mode, isGuest }: { mode: "login" | "signup"; isGuest: boolean }) {
   const t = useT();
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? logIn : signUp, {
     error: null,
@@ -20,7 +20,9 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     <Card className="mx-auto w-full max-w-md">
       <h1 className="text-2xl font-semibold">{t(signup ? "auth.signup.title" : "auth.login.title")}</h1>
       <p className="mt-1 text-sm text-muted">
-        {t(signup ? "auth.signup.description" : "auth.login.description")}
+        {isGuest
+          ? t(signup ? "auth.guest.signupDescription" : "auth.guest.loginDescription")
+          : t(signup ? "auth.signup.description" : "auth.login.description")}
       </p>
       <form action={action} className="mt-5 flex flex-col gap-4">
         {signup && (
@@ -88,6 +90,41 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {t(signup ? "auth.login.title" : "auth.signup.title")}
         </Link>
       </p>
+      {isGuest ? (
+        <p className="mt-4 border-t border-line pt-4 text-sm">
+          <Link href="/" className="inline-flex min-h-11 items-center font-medium text-accent">
+            {t("auth.guest.back")}
+          </Link>
+        </p>
+      ) : (
+        <GuestForm />
+      )}
     </Card>
+  );
+}
+
+function GuestForm() {
+  const t = useT();
+  const [state, action, pending] = useActionState<AuthState>(continueAsGuest, { error: null });
+  return (
+    <form action={action} className="mt-5 border-t border-line pt-5">
+      <Button
+        type="submit"
+        variant="secondary"
+        disabled={pending}
+        aria-describedby="guest-hint"
+        className="w-full"
+      >
+        {t("auth.guest.submit")}
+      </Button>
+      <p id="guest-hint" className="mt-2 text-sm text-muted">
+        {t("auth.guest.hint")}
+      </p>
+      {state.error && (
+        <p role="alert" className="mt-2 text-danger">
+          {t.dynamic(["auth", "errors", state.error], undefined, t("auth.errors.generic"))}
+        </p>
+      )}
+    </form>
   );
 }

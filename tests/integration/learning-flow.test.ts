@@ -4,10 +4,15 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  accountForSession,
   createAccount,
+  createGuest,
   createSession,
+  deleteExpiredGuests,
+  deleteGuest,
   deleteSession,
   learnerForSession,
+  upgradeGuest,
   verifyCredentials,
 } from "@/server/auth/accounts";
 import { JA_SKILLS } from "@/languages/japanese";
@@ -116,6 +121,55 @@ describe.each(TEST_DIALECTS)("learning flow on $dialect", ({ dialect, serverUrl 
 
     await deleteSession(db, token);
     expect(await learnerForSession(db, token)).toBeNull();
+  });
+
+  it("lets a guest learn, keeps the progress on sign-up, and removes guests nobody can reach", async () => {
+    const DAY = 86_400_000;
+    const curriculum = await getCurriculum(db, "ja", "en");
+    const { contentItemIds, skill } = curriculum.activities[0]!;
+    const contentItemId = contentItemIds[0]!;
+    const attempt = (learnerId: string) =>
+      recordAttempt(db, { learnerId, contentItemId, skill, mode: "practice", correct: true, score: 1 });
+
+    const guest = await createGuest(db, "Guest");
+    expect(guest.learnerId).not.toBe(learner.id);
+    const { token } = await createSession(db, guest.accountId);
+    expect(await accountForSession(db, token)).toMatchObject({ role: "guest", learnerId: guest.learnerId });
+    // The placeholder address is not a way in, and nobody can sign up with one.
+    const placeholder = `${guest.accountId}@guest.invalid`;
+    expect(await verifyCredentials(db, placeholder, "none")).toBeNull();
+    await expect(
+      createAccount(db, { email: "x@guest.invalid", password: "a-long-test-passphrase", displayName: "X" }),
+    ).rejects.toMatchObject({ code: "invalid_email" });
+
+    await attempt(guest.learnerId);
+    const details = { email: "tamu@example.test", password: "a-long-test-passphrase", displayName: "Tamu" };
+    await expect(
+      upgradeGuest(db, guest.accountId, { ...details, email: "budi@example.test" }),
+    ).rejects.toMatchObject({ code: "email_taken" });
+    await upgradeGuest(db, guest.accountId, details);
+    expect(await verifyCredentials(db, details.email, details.password)).toBe(guest.accountId);
+    expect(await accountForSession(db, token)).toMatchObject({ role: "learner" });
+    expect((await learnerForSession(db, token))?.displayName).toBe("Tamu");
+    const progress = await getLearnerProgress(db, guest.learnerId);
+    expect(progress.has(progressKey(contentItemId, skill))).toBe(true);
+
+    // A full account is never deleted by the guest clean-up.
+    await deleteGuest(db, guest.accountId);
+    expect(await verifyCredentials(db, details.email, details.password)).toBe(guest.accountId);
+
+    // Past its session a guest is unreachable, so it goes with its progress; a current one stays.
+    const now = new Date();
+    const old = await createGuest(db, "Guest", new Date(now.getTime() - 31 * DAY));
+    await createSession(db, old.accountId, new Date(now.getTime() - 31 * DAY));
+    await attempt(old.learnerId);
+    const current = await createGuest(db, "Guest", now);
+    const live = await createSession(db, current.accountId, now);
+    expect(await deleteExpiredGuests(db, now)).toBe(1);
+    expect((await getLearnerProgress(db, old.learnerId)).size).toBe(0);
+    expect((await learnerForSession(db, live.token))?.id).toBe(current.learnerId);
+    await deleteGuest(db, current.accountId);
+    expect(await learnerForSession(db, live.token)).toBeNull();
   });
 
   it("derives N5 proficiency from attempts, not from lesson completion", async () => {

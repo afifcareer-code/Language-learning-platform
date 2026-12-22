@@ -1,8 +1,18 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { AccountError, createAccount, tooManyAttempts, verifyCredentials } from "@/server/auth/accounts";
-import { clientKey, endSession, startSession } from "@/server/auth/session";
+import {
+  AccountError,
+  createAccount,
+  createGuest,
+  deleteExpiredGuests,
+  deleteGuest,
+  tooManyAttempts,
+  upgradeGuest,
+  verifyCredentials,
+} from "@/server/auth/accounts";
+import { clientKey, endSession, sessionAccount, startSession } from "@/server/auth/session";
+import { getI18n } from "@/localization/server";
 import { getContextOrNull } from "@/server/context";
 import { readEnv } from "@/server/env";
 
@@ -22,13 +32,23 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
   if (!accountsEnabled()) return { error: "disabled" };
   const { db } = await getContextOrNull();
   if (tooManyAttempts(`signup:${await clientKey()}`)) return { error: "too_many", fields: fieldsOf(form) };
+  const input = {
+    email: text(form, "email"),
+    password: text(form, "password"),
+    displayName: text(form, "displayName"),
+  };
   try {
-    const { accountId } = await createAccount(db, {
-      email: text(form, "email"),
-      password: text(form, "password"),
-      displayName: text(form, "displayName"),
-    });
-    await startSession(db, accountId);
+    const current = await sessionAccount(db);
+    if (current?.role === "guest") {
+      // Same account and learner, so the guest's progress carries over. A new session token
+      // replaces the guest one.
+      await upgradeGuest(db, current.accountId, input);
+      await endSession(db);
+      await startSession(db, current.accountId);
+    } else {
+      const { accountId } = await createAccount(db, input);
+      await startSession(db, accountId);
+    }
   } catch (error) {
     if (error instanceof AccountError) return { error: error.code, fields: fieldsOf(form) };
     throw error;
@@ -44,12 +64,32 @@ export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
     return { error: "too_many", fields: fieldsOf(form) };
   const accountId = await verifyCredentials(db, email, text(form, "password"));
   if (!accountId) return { error: "invalid_credentials", fields: fieldsOf(form) };
+  // Someone who tried the app as a guest and then logs in to their account leaves the guest behind.
+  const current = await sessionAccount(db);
+  await endSession(db);
+  if (current?.role === "guest") await deleteGuest(db, current.accountId);
+  await startSession(db, accountId);
+  redirect("/");
+}
+
+/** Start without an account. Progress is tied to this browser until the guest signs up. */
+export async function continueAsGuest(): Promise<AuthState> {
+  if (!accountsEnabled()) return { error: "disabled" };
+  const { db, learner } = await getContextOrNull();
+  if (learner) redirect("/");
+  if (tooManyAttempts(`guest:${await clientKey()}`)) return { error: "too_many" };
+  const { t } = await getI18n();
+  await deleteExpiredGuests(db);
+  const { accountId } = await createGuest(db, t("auth.guest.name"));
   await startSession(db, accountId);
   redirect("/");
 }
 
 export async function logOut(): Promise<void> {
   const { db } = await getContextOrNull();
+  const current = await sessionAccount(db);
   await endSession(db);
+  // Without its session a guest can never be reached again, so its data is removed.
+  if (current?.role === "guest") await deleteGuest(db, current.accountId);
   redirect("/login");
 }

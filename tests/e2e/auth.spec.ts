@@ -90,6 +90,44 @@ async function chooseJapanese(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL(/\/(dashboard|learn\/[a-z0-9-]+)$/);
 }
 
+test.describe.serial("guest mode", () => {
+  test("a guest learns without an account and keeps the progress after signing up", async ({ page }) => {
+    const me = credentials();
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    await chooseJapanese(page);
+    await page.goto("/dashboard");
+    await expect(page.getByText("You are learning as a guest.")).toBeVisible();
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { name: "Guest mode" })).toBeVisible();
+    await expect(page.getByText("guest.invalid")).toHaveCount(0);
+    expect((await page.request.get("/api/admin/backup")).status()).toBe(403);
+
+    await signUp(page, "Sari", me.email, me.password);
+    // Same learner: the chosen language is still there, so there is no language selection.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByText(/Sari/).first()).toBeVisible();
+    await expect(page.getByText("You are learning as a guest.")).toHaveCount(0);
+    await page.goto("/settings");
+    await expect(page.getByText(`Signed in as ${me.email}`)).toBeVisible();
+    await page.goto("/login");
+    await expect(page).not.toHaveURL(/\/login$/);
+  });
+
+  test("ending guest mode signs the guest out", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    await chooseJapanese(page);
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "End guest mode" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+});
+
 test.describe.serial("admin backup", () => {
   const admin = { email: "admin@example.test", password: "e2e-admin-password" };
 

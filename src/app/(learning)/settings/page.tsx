@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import Link from "next/link";
@@ -22,8 +22,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SettingsPage() {
   const { db, learner } = await getContext();
-  const accountEmail = await accountEmailForLearner(db, learner.id);
-  const isAdmin = readEnv().AUTH_MODE === "accounts" && (await sessionAccount(db))?.role === "admin";
+  const role = readEnv().AUTH_MODE === "accounts" ? (await sessionAccount(db))?.role : undefined;
+  const isAdmin = role === "admin";
+  const isGuest = role === "guest";
+  const accountEmail = isGuest ? null : await accountEmailForLearner(db, learner.id);
   const { locale, t } = await getI18n();
   const learning = await requireLearningContext();
 
@@ -85,6 +87,24 @@ export default async function SettingsPage() {
           <Button type="submit">{t("common.actions.save")}</Button>
         </div>
       </form>
+
+      {isGuest && (
+        <Card className="mt-6" aria-labelledby="guest-title">
+          <h2 id="guest-title" className="text-lg font-semibold">
+            {t("auth.guest.title")}
+          </h2>
+          <p className="mt-1 text-sm text-muted">{t("auth.guest.description")}</p>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <ButtonLink href="/signup">{t("auth.signup.title")}</ButtonLink>
+            <form action={logOut}>
+              <Button type="submit" variant="secondary">
+                {t("auth.guest.end")}
+              </Button>
+            </form>
+          </div>
+          <p className="mt-2 text-sm text-muted">{t("auth.guest.endHint")}</p>
+        </Card>
+      )}
 
       {accountEmail && (
         <Card className="mt-6" aria-labelledby="account-title">

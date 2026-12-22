@@ -9,13 +9,18 @@ do not change.
   already keyed by learner, so accounts are isolated from each other.
 - **First account**: takes over the original local learner when nobody owns it, so
   progress made before enabling accounts is kept. Later accounts get a new learner.
+- **Guests**: "Continue as guest" on the log in and sign-up pages starts an account with the role
+  `guest`: a new learner, a placeholder address on `@guest.invalid` and no password, reachable only
+  through the session cookie. Signing up turns the same account into a full one, so progress is kept.
+  Ending guest mode or logging in to another account deletes the guest and its progress. Guests whose
+  30-day session has expired are deleted, a few at a time, when a new guest starts.
 - **Passwords**: scrypt with a per-password salt (Node `crypto`, no extra service or
   dependency); at least 10 characters. Unknown emails take the same time as wrong
   passwords.
 - **Sessions**: random 256-bit token in an `httpOnly`, `sameSite=lax` cookie
   (`secure` when the proxy sends `x-forwarded-proto: https`), valid 30 days, deleted on
   log out.
-- **Rate limit**: 10 attempts per 15 minutes per address (and email for log in), kept
+- **Rate limit**: 10 attempts per 15 minutes per address (and email for log in; starting as a guest counts too), kept
   in memory per process. Behind several processes, add a limit at the proxy as well.
 - **Roles**: every account is a `learner` except admins. The first admin is created on start from
   `ADMIN_EMAIL` + `ADMIN_PASSWORD` (at least 10 characters; the password is hashed and never logged).
