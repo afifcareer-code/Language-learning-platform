@@ -1,3 +1,4 @@
+import enAdmin from "../../locales/en/admin.json";
 import enAuth from "../../locales/en/auth.json";
 import enCommon from "../../locales/en/common.json";
 import enDashboard from "../../locales/en/dashboard.json";
@@ -9,6 +10,7 @@ import enProficiency from "../../locales/en/proficiency.json";
 import enProgress from "../../locales/en/progress.json";
 import enReview from "../../locales/en/review.json";
 import enSettings from "../../locales/en/settings.json";
+import idAdmin from "../../locales/id/admin.json";
 import idAuth from "../../locales/id/auth.json";
 import idCommon from "../../locales/id/common.json";
 import idDashboard from "../../locales/id/dashboard.json";
@@ -31,6 +33,7 @@ import type { MessageTree } from "./translator";
  */
 const platform = {
   en: {
+    admin: enAdmin,
     auth: enAuth,
     common: enCommon,
     dashboard: enDashboard,
@@ -44,6 +47,7 @@ const platform = {
     settings: enSettings,
   },
   id: {
+    admin: idAdmin,
     auth: idAuth,
     common: idCommon,
     dashboard: idDashboard,

@@ -128,7 +128,7 @@ test.describe.serial("guest mode", () => {
   });
 });
 
-test.describe.serial("admin backup", () => {
+test.describe.serial("admin area", () => {
   const admin = { email: "admin@example.test", password: "e2e-admin-password" };
 
   async function logIn(page: import("@playwright/test").Page, email: string, password: string) {
@@ -153,7 +153,9 @@ test.describe.serial("admin backup", () => {
     await chooseJapanese(page);
     await page.goto("/settings");
     await expect(page.getByText(`Signed in as ${user.email}`)).toBeVisible();
-    await expect(page.getByRole("heading", { name: /Backup and restore/ })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /admin/i })).toHaveCount(0);
+    for (const path of ["/admin", "/admin/accounts", "/admin/content", "/admin/backup"])
+      expect((await page.request.get(path)).status(), path).toBe(404);
     expect((await page.request.get("/api/admin/backup")).status()).toBe(403);
     const upload = await page.request.post("/api/admin/backup/import", {
       multipart: {
@@ -164,12 +166,62 @@ test.describe.serial("admin backup", () => {
     expect(upload.status()).toBe(403);
   });
 
+  test("signed-out visitors to the admin area are sent to log in", async ({ page }) => {
+    await page.goto("/admin/accounts");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("the admin finds an account and sets a new password, which signs its owner out", async ({
+    page,
+    browser,
+  }) => {
+    const user = credentials();
+    const theirs = await browser.newContext();
+    const theirPage = await theirs.newPage();
+    await signUp(theirPage, "Tari Admin Test", user.email, user.password);
+    await expect(theirPage.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+
+    await logIn(page, admin.email, admin.password);
+    await page.goto("/admin");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Overview");
+    await page.getByRole("link", { name: "Accounts" }).click();
+    await page.getByRole("searchbox").fill(user.email);
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.getByText("1 account", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "Tari Admin Test" }).click();
+
+    const newPassword = randomBytes(9).toString("base64url");
+    await page.getByRole("textbox", { name: "New password" }).fill(newPassword);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByRole("status")).toHaveText("New password saved.");
+
+    await theirPage.goto("/languages");
+    await expect(theirPage).toHaveURL(/\/login$/);
+    await logIn(theirPage, user.email, newPassword);
+
+    await page.getByRole("button", { name: "Make admin" }).click();
+    await expect(page.getByRole("button", { name: "Remove admin access" })).toBeVisible();
+    expect((await theirPage.request.get("/admin")).status()).toBe(200);
+    await page.getByRole("button", { name: "Remove admin access" }).click();
+    await expect(page.getByRole("button", { name: "Make admin" })).toBeVisible();
+    expect((await theirPage.request.get("/admin")).status()).toBe(404);
+    await theirs.close();
+
+    await page.goto("/admin/accounts?filter=admin");
+    await page.getByRole("link", { name: "Admin", exact: true }).last().click();
+    await expect(page.getByText("You cannot change your own admin access.")).toBeVisible();
+    await page.goto("/admin/content");
+    await expect(page.getByRole("heading", { name: "Most missed" })).toBeVisible();
+  });
+
   test("the admin downloads a backup, broken or unconfirmed restores are refused, and a good one restores", async ({
     page,
   }) => {
     await logIn(page, admin.email, admin.password);
     await chooseJapanese(page);
     await page.goto("/settings");
+    await page.getByRole("link", { name: "Open the admin area" }).click();
+    await page.getByRole("link", { name: "Backup" }).click();
     await expect(page.getByRole("heading", { name: "Backup and restore (admin)" })).toBeVisible();
 
     const download = await page.request.get("/api/admin/backup");
@@ -201,8 +253,8 @@ test.describe.serial("admin backup", () => {
     await expect(page.locator("form [role=status]")).toContainText(/gzip|archive/);
 
     // Still signed in: refused restores changed nothing.
-    await page.goto("/settings");
-    await expect(page.getByText(`Signed in as ${admin.email}`)).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/\/admin\/backup$/);
 
     await file.setInputFiles({ name: "backup.tar.gz", mimeType: "application/gzip", buffer: archive });
     await confirm.fill("IMPOR");

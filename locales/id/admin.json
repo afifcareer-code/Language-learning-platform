@@ -1,0 +1,101 @@
+{
+  "title": "Area admin",
+  "description": "Lihat siapa yang belajar, bantu pengguna yang tidak bisa masuk, dan cadangkan data.",
+  "open": "Buka area admin",
+  "back": "Kembali belajar",
+  "nav": {
+    "overview": "Ringkasan",
+    "accounts": "Akun",
+    "content": "Materi",
+    "backup": "Cadangan"
+  },
+  "overview": {
+    "accounts": "Akun",
+    "accountsDetail": "{new} baru dalam 7 hari · {admins} admin",
+    "guests": "Tamu",
+    "guestsDetail": "Mencoba tanpa membuat akun",
+    "learners": "Pelajar aktif",
+    "answers": "Jawaban",
+    "accuracy": "Ketepatan",
+    "period": "7 hari terakhir, sebelumnya {previous}",
+    "none": "belum ada"
+  },
+  "accounts": {
+    "search": "Cari nama atau email",
+    "submit": "Cari",
+    "filters": {
+      "registered": "Terdaftar",
+      "admin": "Admin",
+      "guest": "Tamu"
+    },
+    "name": "Nama",
+    "email": "Email",
+    "level": "Level",
+    "answers": "Jawaban",
+    "lastActive": "Terakhir aktif",
+    "joined": "Bergabung",
+    "never": "Belum pernah",
+    "noLevel": "Belum memilih",
+    "empty": "Tidak ada akun yang cocok.",
+    "you": "Anda",
+    "page": "Halaman {page} dari {pages}",
+    "previous": "Sebelumnya",
+    "next": "Berikutnya",
+    "count": {
+      "other": "{count} akun"
+    },
+    "roles": {
+      "learner": "Pelajar",
+      "admin": "Admin",
+      "guest": "Tamu"
+    }
+  },
+  "account": {
+    "back": "Semua akun",
+    "progress": "Progres",
+    "noProgress": "Belum ada jawaban.",
+    "mastery": "Materi per tahap",
+    "accuracy": "Ketepatan",
+    "devices": "Perangkat yang masuk",
+    "signOut": "Keluarkan dari semua perangkat",
+    "signOutHint": "Progres tetap ada. Pengguna masuk lagi dengan kata sandi yang sama.",
+    "password": "Kata sandi baru",
+    "passwordTitle": "Buat kata sandi baru",
+    "passwordHint": "Minimal 10 karakter. Berikan sendiri ke pengguna; aplikasi tidak mengirim email. Pengguna juga dikeluarkan dari semua perangkat.",
+    "passwordSubmit": "Simpan kata sandi baru",
+    "roleTitle": "Akses admin",
+    "makeAdmin": "Jadikan admin",
+    "removeAdmin": "Cabut akses admin",
+    "makeAdminHint": "Admin melihat semua akun dan bisa mengunduh atau mengganti semua data.",
+    "removeAdminHint": "Akunnya tetap ada sebagai pelajar.",
+    "self": "Anda tidak bisa mengubah akses admin sendiri.",
+    "guestNote": "Tamu tidak punya email atau kata sandi. Akunnya bisa dikelola setelah mendaftar.",
+    "done": {
+      "role": "Akses admin diubah.",
+      "password": "Kata sandi baru disimpan.",
+      "sessions": "Sudah dikeluarkan dari semua perangkat."
+    },
+    "errors": {
+      "not_found": "Akun ini sudah tidak ada.",
+      "guest": "Tamu tidak bisa dikelola.",
+      "self": "Anda tidak bisa mengubah akses admin sendiri.",
+      "weak_password": "Gunakan minimal 10 karakter."
+    }
+  },
+  "content": {
+    "levels": "Level",
+    "level": "Level",
+    "lessons": "Pelajaran",
+    "items": "Materi",
+    "learners": "Pelajar",
+    "empty": "Sedang dikembangkan",
+    "hardest": "Paling sering salah",
+    "hardestHint": "Materi yang sudah dijawab minimal 5 kali, mulai dari ketepatan terendah.",
+    "item": "Materi",
+    "skill": "Keterampilan",
+    "answers": "Jawaban",
+    "accuracy": "Ketepatan",
+    "noHardest": "Belum cukup jawaban.",
+    "comingSoon": "Segera hadir"
+  }
+}

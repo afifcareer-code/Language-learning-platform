@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { BottomNav, MobileSettingsLink, SettingsNavLink, SideNav } from "@/components/app-nav";
+import { AdminNavLink, BottomNav, MobileSettingsLink, SettingsNavLink, SideNav } from "@/components/app-nav";
 import { LogoMark } from "@/components/logo";
 import { LearningContextChip } from "@/features/shell/learning-context-chip";
 import { LearningLanguageSwitcher } from "@/features/shell/learning-language-switcher";
 import { UiLocaleSwitcher } from "@/features/shell/ui-locale-switcher";
 import { languageName } from "@/localization/labels";
 import { getI18n } from "@/localization/server";
+import { requireAdmin } from "@/server/auth/admin";
 import { getCurrentOverview, requireLearningContext } from "@/server/learning-context";
 import { locateLesson } from "@/server/repositories/curriculum";
 
@@ -18,6 +19,7 @@ export default async function LearningLayout({ children }: { children: ReactNode
   const context = await requireLearningContext();
   const { t } = await getI18n();
   const overview = await getCurrentOverview();
+  const isAdmin = (await requireAdmin()).ok;
   const here = overview.currentLesson && locateLesson(overview.curriculum, overview.currentLesson.id);
   const chip = {
     languageCode: context.language.code,
@@ -52,6 +54,7 @@ export default async function LearningLayout({ children }: { children: ReactNode
             />
             <LearningLanguageSwitcher {...switcher} className="xl:justify-start" />
             <UiLocaleSwitcher compact="below-xl" placement="up" />
+            {isAdmin && <AdminNavLink />}
             <SettingsNavLink />
           </div>
         </aside>

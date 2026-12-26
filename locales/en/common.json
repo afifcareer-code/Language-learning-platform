@@ -6,7 +6,8 @@
     "practice": "Practice",
     "review": "Review",
     "progress": "Progress",
-    "settings": "Settings"
+    "settings": "Settings",
+    "admin": "Admin"
   },
   "actions": {
     "continue": "Continue",

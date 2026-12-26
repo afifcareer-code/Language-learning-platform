@@ -251,6 +251,58 @@ export async function ensureAdminAccount(
   return "created";
 }
 
+export type AccountChangeError = "not_found" | "guest" | "self" | "weak_password";
+
+/** An admin's change to an account was refused; `code` says why. */
+export class AccountChangeRefused extends Error {
+  constructor(readonly code: AccountChangeError) {
+    super(code);
+  }
+}
+
+/** A full (non-guest) account that `adminId` wants to change. */
+async function managedAccount(db: Database, accountId: string) {
+  const { accounts } = db.t;
+  const [account] = await db
+    .select({ id: accounts.id, role: accounts.role })
+    .from(accounts)
+    .where(eq(accounts.id, accountId))
+    .limit(1);
+  if (!account) throw new AccountChangeRefused("not_found");
+  if (account.role === "guest") throw new AccountChangeRefused("guest");
+  return account;
+}
+
+/** Give or take the admin role. Admins cannot change their own, so there is always one left. */
+export async function setAccountRole(
+  db: Database,
+  adminId: string,
+  accountId: string,
+  role: "learner" | "admin",
+): Promise<void> {
+  if (adminId === accountId) throw new AccountChangeRefused("self");
+  await managedAccount(db, accountId);
+  await db.update(db.t.accounts).set({ role }).where(eq(db.t.accounts.id, accountId));
+}
+
+/** Replace a forgotten password. Whoever is signed in to the account is signed out. */
+export async function resetAccountPassword(db: Database, accountId: string, password: string): Promise<void> {
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH)
+    throw new AccountChangeRefused("weak_password");
+  await managedAccount(db, accountId);
+  const passwordHash = await hashPassword(password);
+  await db.transaction(async (tx) => {
+    await tx.update(db.t.accounts).set({ passwordHash }).where(eq(db.t.accounts.id, accountId));
+    await tx.delete(db.t.accountSessions).where(eq(db.t.accountSessions.accountId, accountId));
+  });
+}
+
+/** Sign an account out on every device. Its progress is untouched. */
+export async function endAccountSessions(db: Database, accountId: string): Promise<void> {
+  await managedAccount(db, accountId);
+  await db.delete(db.t.accountSessions).where(eq(db.t.accountSessions.accountId, accountId));
+}
+
 export async function createSession(db: Database, accountId: string, now = new Date()) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(now.getTime() + SESSION_DAYS * 86_400_000);

@@ -11,7 +11,6 @@ import { requireLearningContext } from "@/server/learning-context";
 import { logOut } from "@/features/auth/actions";
 import { accountEmailForLearner } from "@/server/auth/accounts";
 import { saveSettings } from "./actions";
-import { BackupPanel } from "@/features/admin/backup-panel";
 import { sessionAccount } from "@/server/auth/session";
 import { readEnv } from "@/server/env";
 
@@ -121,12 +120,14 @@ export default async function SettingsPage() {
       )}
 
       {isAdmin && (
-        <Card className="mt-6" aria-labelledby="backup-title">
-          <h2 id="backup-title" className="text-lg font-semibold">
-            {t("settings.backup.title")}
+        <Card className="mt-6" aria-labelledby="admin-title">
+          <h2 id="admin-title" className="text-lg font-semibold">
+            {t("admin.title")}
           </h2>
-          <p className="mt-1 text-sm text-muted">{t("settings.backup.description")}</p>
-          <BackupPanel />
+          <p className="mt-1 text-sm text-muted">{t("admin.description")}</p>
+          <ButtonLink href="/admin" variant="secondary" className="mt-4">
+            {t("admin.open")}
+          </ButtonLink>
         </Card>
       )}
 

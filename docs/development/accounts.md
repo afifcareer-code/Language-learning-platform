@@ -25,14 +25,17 @@ do not change.
 - **Roles**: every account is a `learner` except admins. The first admin is created on start from
   `ADMIN_EMAIL` + `ADMIN_PASSWORD` (at least 10 characters; the password is hashed and never logged).
   If the account already exists it is made admin and keeps its own password. Remove `ADMIN_PASSWORD`
-  after the first start. Admins get **Settings → Backup and restore**; the backup endpoints answer
-  401 without a session and 403 for a learner, and are absent (404) in single mode.
+  after the first start. Admins get the **admin area** at `/admin` (also linked from Settings); the backup
+  endpoints answer 401 without a session and 403 for a learner, and are absent (404) in single mode.
+- **Admin area** (`/admin`): overview of the last 7 days, accounts (search, progress, set a new
+  password, sign out everywhere, give or take the admin role), content per level with the most missed
+  items, and backup. Signed-out visitors are sent to log in; anyone else who is not an admin gets a 404. Every page and server action checks the role itself (`requireAdminPage`). Admins cannot change
+  their own role, so one always remains. Accounts are never deleted here.
 - **APP_SECRET**: when set, session tokens are stored as an HMAC keyed by it instead of a plain
   SHA-256. Keep it stable; changing it signs everyone out. `APP_URL` starting with `https://`
   marks cookies Secure even behind a proxy that does not send `x-forwarded-proto`.
 - **Backup**: see [docs/MIGRATION.md](../MIGRATION.md).
 - **Not included yet**: password reset, email verification, OAuth, deleting an account.
-  Without email sending there is no way to reset a forgotten password except by an
-  administrator updating the database.
+  Without email sending, a forgotten password is replaced by an admin in the admin area.
 - Serve over HTTPS in production. No Docker is required: this runs in the same Node
   process and database as the rest of the app.

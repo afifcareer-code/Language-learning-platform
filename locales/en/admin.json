@@ -1,0 +1,102 @@
+{
+  "title": "Admin area",
+  "description": "See who is learning, help people who cannot sign in, and back up the data.",
+  "open": "Open the admin area",
+  "back": "Back to learning",
+  "nav": {
+    "overview": "Overview",
+    "accounts": "Accounts",
+    "content": "Content",
+    "backup": "Backup"
+  },
+  "overview": {
+    "accounts": "Accounts",
+    "accountsDetail": "{new} new in 7 days · {admins} admin",
+    "guests": "Guests",
+    "guestsDetail": "Trying the app without an account",
+    "learners": "Active learners",
+    "answers": "Answers",
+    "accuracy": "Accuracy",
+    "period": "Last 7 days, before that {previous}",
+    "none": "none"
+  },
+  "accounts": {
+    "search": "Search by name or email",
+    "submit": "Search",
+    "filters": {
+      "registered": "Registered",
+      "admin": "Admins",
+      "guest": "Guests"
+    },
+    "name": "Name",
+    "email": "Email",
+    "level": "Level",
+    "answers": "Answers",
+    "lastActive": "Last active",
+    "joined": "Joined",
+    "never": "Never",
+    "noLevel": "Not chosen",
+    "empty": "No accounts match.",
+    "you": "You",
+    "page": "Page {page} of {pages}",
+    "previous": "Previous",
+    "next": "Next",
+    "count": {
+      "one": "{count} account",
+      "other": "{count} accounts"
+    },
+    "roles": {
+      "learner": "Learner",
+      "admin": "Admin",
+      "guest": "Guest"
+    }
+  },
+  "account": {
+    "back": "All accounts",
+    "progress": "Progress",
+    "noProgress": "No answers yet.",
+    "mastery": "Items by stage",
+    "accuracy": "Accuracy",
+    "devices": "Signed-in devices",
+    "signOut": "Sign out everywhere",
+    "signOutHint": "Progress is kept. They log in again with the same password.",
+    "password": "New password",
+    "passwordTitle": "Set a new password",
+    "passwordHint": "At least 10 characters. Give it to the learner yourself; the app sends no email. It also signs them out everywhere.",
+    "passwordSubmit": "Save new password",
+    "roleTitle": "Admin access",
+    "makeAdmin": "Make admin",
+    "removeAdmin": "Remove admin access",
+    "makeAdminHint": "Admins see every account and can download or replace all data.",
+    "removeAdminHint": "The account stays, as a learner.",
+    "self": "You cannot change your own admin access.",
+    "guestNote": "A guest has no email or password. The account can be managed once they sign up.",
+    "done": {
+      "role": "Admin access changed.",
+      "password": "New password saved.",
+      "sessions": "Signed out on every device."
+    },
+    "errors": {
+      "not_found": "This account no longer exists.",
+      "guest": "Guests cannot be managed.",
+      "self": "You cannot change your own admin access.",
+      "weak_password": "Use at least 10 characters."
+    }
+  },
+  "content": {
+    "levels": "Levels",
+    "level": "Level",
+    "lessons": "Lessons",
+    "items": "Items",
+    "learners": "Learners",
+    "empty": "In development",
+    "hardest": "Most missed",
+    "hardestHint": "Items answered at least 5 times, lowest accuracy first.",
+    "item": "Item",
+    "skill": "Skill",
+    "answers": "Answers",
+    "accuracy": "Accuracy",
+    "noHardest": "Not enough answers yet.",
+    "comingSoon": "Coming soon"
+  }
+}

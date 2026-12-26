@@ -1,4 +1,5 @@
 import "server-only";
+import { notFound, redirect } from "next/navigation";
 import { getDb } from "../db/client";
 import { readEnv } from "../env";
 import { sessionAccount } from "./session";
@@ -16,4 +17,12 @@ export async function requireAdmin(): Promise<
   if (!account) return { ok: false, status: 401, error: "Sign in first." };
   if (account.role !== "admin") return { ok: false, status: 403, error: "Admins only." };
   return { ok: true, accountId: account.accountId };
+}
+
+/** Admin check for pages and server actions: signed-out visitors log in, everyone else gets a 404. */
+export async function requireAdminPage(): Promise<{ accountId: string }> {
+  const admin = await requireAdmin();
+  if (admin.ok) return { accountId: admin.accountId };
+  if (admin.status === 401) redirect("/login");
+  notFound();
 }

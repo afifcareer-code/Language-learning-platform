@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useT } from "@/localization/client";
 import { cn } from "@/shared/cn";
-import { SettingsIcon } from "./icons";
+import { SettingsIcon, ShieldIcon } from "./icons";
 import { NAV_ITEMS } from "./nav-config";
 
 function isActive(pathname: string, href: string) {
@@ -37,6 +37,17 @@ export function SideNav() {
         </Link>
       ))}
     </nav>
+  );
+}
+
+/** Way into the admin area; the shell renders it for admins only. */
+export function AdminNavLink() {
+  const t = useT();
+  return (
+    <Link href="/admin" className={cn(railLink, "text-muted hover:bg-sunken hover:text-ink")}>
+      <ShieldIcon />
+      {t("common.nav.admin")}
+    </Link>
   );
 }
 
