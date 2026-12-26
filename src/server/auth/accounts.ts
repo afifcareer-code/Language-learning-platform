@@ -59,7 +59,14 @@ export async function createAccount(
   db: Database,
   input: { email: string; password: string; displayName: string },
 ): Promise<{ accountId: string; learnerId: string }> {
-  const { email, name, passwordHash } = await prepareCredentials(db, input);
+  return insertAccount(db, await prepareCredentials(db, input));
+}
+
+async function insertAccount(
+  db: Database,
+  account: { email: string; name: string; passwordHash: string; googleId?: string },
+): Promise<{ accountId: string; learnerId: string }> {
+  const { name, ...credentials } = account;
   const { accounts, learners } = db.t;
   const accountId = randomUUID();
   return db.transaction(async (tx) => {
@@ -75,7 +82,7 @@ export async function createAccount(
       learnerId = randomUUID();
       await tx.insert(learners).values({ id: learnerId, displayName: name, targetLanguage: "ja" });
     }
-    await tx.insert(accounts).values({ id: accountId, learnerId, email, passwordHash });
+    await tx.insert(accounts).values({ id: accountId, learnerId, ...credentials });
     return { accountId, learnerId };
   });
 }
@@ -112,7 +119,15 @@ export async function upgradeGuest(
   accountId: string,
   input: { email: string; password: string; displayName: string },
 ): Promise<void> {
-  const { email, name, passwordHash } = await prepareCredentials(db, input);
+  await fillGuest(db, accountId, await prepareCredentials(db, input));
+}
+
+async function fillGuest(
+  db: Database,
+  accountId: string,
+  account: { email: string; name: string; passwordHash: string; googleId?: string },
+): Promise<void> {
+  const { name, ...credentials } = account;
   const { accounts, learners } = db.t;
   await db.transaction(async (tx) => {
     const [guest] = await tx
@@ -121,9 +136,65 @@ export async function upgradeGuest(
       .where(and(eq(accounts.id, accountId), eq(accounts.role, "guest")))
       .limit(1);
     if (!guest) throw new Error("Not a guest account");
-    await tx.update(accounts).set({ email, passwordHash, role: "learner" }).where(eq(accounts.id, accountId));
+    await tx
+      .update(accounts)
+      .set({ ...credentials, role: "learner" })
+      .where(eq(accounts.id, accountId));
     await tx.update(learners).set({ displayName: name }).where(eq(learners.id, guest.learnerId));
   });
+}
+
+/**
+ * The account for someone Google has identified: the one linked to them, else the one with their
+ * email, else a new one (a guest's own account when there is a guest). `keepGuest` answers
+ * "existing" instead of leaving a guest's progress behind for an account that already exists.
+ */
+export async function signInWithGoogle(
+  db: Database,
+  identity: { googleId: string; email: string; name: string },
+  { guestId = null, keepGuest = false }: { guestId?: string | null; keepGuest?: boolean } = {},
+): Promise<{ accountId: string } | "existing"> {
+  const { accounts, accountSessions } = db.t;
+  const email = normalizeEmail(identity.email);
+  const columns = { id: accounts.id, googleId: accounts.googleId };
+  const [linked] = await db
+    .select(columns)
+    .from(accounts)
+    .where(eq(accounts.googleId, identity.googleId))
+    .limit(1);
+  const [existing] = linked
+    ? [linked]
+    : await db.select(columns).from(accounts).where(eq(accounts.email, email)).limit(1);
+
+  if (existing) {
+    if (guestId && keepGuest) return "existing";
+    if (existing.googleId !== identity.googleId) {
+      // Signing up never proved that the email belongs to whoever chose the password; Google has.
+      // So the old password and sessions end here, or a stranger who registered this address
+      // first could still get in.
+      await db.transaction(async (tx) => {
+        await tx
+          .update(accounts)
+          .set({ googleId: identity.googleId, passwordHash: NO_PASSWORD })
+          .where(eq(accounts.id, existing.id));
+        await tx.delete(accountSessions).where(eq(accountSessions.accountId, existing.id));
+      });
+    }
+    return { accountId: existing.id };
+  }
+
+  const account = {
+    email,
+    name: (identity.name.trim() || email.split("@")[0]!).slice(0, 80),
+    passwordHash: NO_PASSWORD,
+    googleId: identity.googleId,
+  };
+  if (guestId) {
+    await fillGuest(db, guestId, account);
+    return { accountId: guestId };
+  }
+  const { accountId } = await insertAccount(db, account);
+  return { accountId };
 }
 
 /** Delete a guest and everything it did. Does nothing for a real account. */

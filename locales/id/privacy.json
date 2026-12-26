@@ -1,0 +1,23 @@
+{
+  "title": "Kebijakan privasi",
+  "updated": "Terakhir diperbarui: 26 Desember 2026",
+  "intro": "Halaman ini menjelaskan apa yang dilakukan Fivers dengan data Anda saat Anda masuk dengan Google, dan apa yang disimpan platform belajar ini.",
+  "google": {
+    "title": "Masuk dengan Google",
+    "body": "Fivers memakai satu login Google untuk situs-situsnya: platform belajar ini, Veluna, Fivers Office, dan Financial Tracker. Saat Anda memilih Lanjutkan dengan Google, Google mengirim nama, alamat email, alamat foto profil, dan ID akun Google Anda ke situs yang Anda masuki. Situs itu memakainya hanya untuk memasukkan Anda dan mengenali akun Anda.",
+    "never": "Fivers tidak meminta isi email, kontak, file, atau kalender Anda dari Google, dan tidak pernah melihat kata sandi Google Anda."
+  },
+  "platform": {
+    "title": "Yang disimpan platform belajar ini",
+    "body": "Nama, alamat email, dan ID akun Google Anda (atau kata sandi dalam bentuk terlindungi jika Anda mendaftar dengan email), serta data belajar: jawaban, contoh tulisan, level, dan jadwal ulasan. Foto profil tidak disimpan. Cookie menjaga Anda tetap masuk hingga 30 hari."
+  },
+  "sharing": {
+    "title": "Siapa yang bisa melihatnya",
+    "body": "Admin platform ini bisa melihat nama, email, dan progres Anda. Data disimpan di penyedia hosting dan database kami. Data tidak dijual dan tidak dipakai untuk iklan."
+  },
+  "choices": {
+    "title": "Pilihan Anda",
+    "body": "Untuk melihat, memperbaiki, atau menghapus data Anda, kirim email ke {email}. Anda juga bisa melepas Fivers dari akun Google Anda kapan saja di Akun Google, bagian aplikasi dan layanan pihak ketiga."
+  },
+  "back": "Kembali"
+}

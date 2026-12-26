@@ -7,6 +7,9 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined;
 /** Test-only admin for the accounts server (created from ADMIN_EMAIL / ADMIN_PASSWORD on start). */
 export const E2E_ADMIN = { email: "admin@example.test", password: "e2e-admin-password" };
 
+const GOOGLE_PORT = PORT + 2;
+export const GOOGLE_STAND_IN = `http://localhost:${GOOGLE_PORT}`;
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
@@ -40,6 +43,11 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: `node tests/e2e/google-stand-in.mjs ${GOOGLE_PORT}`,
+      url: GOOGLE_STAND_IN,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
       command: `npm run db:setup && npm run build && npx next start -p ${PORT}`,
       url: `http://localhost:${PORT}`,
       reuseExistingServer: !process.env.CI,
@@ -61,6 +69,10 @@ export default defineConfig({
         ADMIN_EMAIL: E2E_ADMIN.email,
         ADMIN_PASSWORD: E2E_ADMIN.password,
         APP_SECRET: "e2e-only-secret-not-used-anywhere-else",
+        GOOGLE_CLIENT_ID: "stand-in-client",
+        GOOGLE_CLIENT_SECRET: "stand-in-secret",
+        GOOGLE_AUTH_URL: `${GOOGLE_STAND_IN}/auth`,
+        GOOGLE_TOKEN_URL: `${GOOGLE_STAND_IN}/token`,
       },
     },
   ],

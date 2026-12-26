@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { AuthForm } from "@/features/auth/auth-form";
 import { getI18n } from "@/localization/server";
+import { googleClient } from "@/server/auth/google";
 import { getContextOrNull } from "@/server/context";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,5 +12,5 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function Page() {
   // The layout only lets a signed-in learner through when it is a guest.
   const isGuest = (await getContextOrNull()).learner !== null;
-  return <AuthForm mode="signup" isGuest={isGuest} />;
+  return <AuthForm mode="signup" isGuest={isGuest} google={googleClient() !== null} />;
 }

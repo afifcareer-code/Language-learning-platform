@@ -418,11 +418,17 @@ export const accounts = sqliteTable(
       .references(() => learners.id),
     email: text("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    /** Google's id for the person, once they have signed in with Google. */
+    googleId: text("google_id"),
     /** "learner" or "admin". Admins can back up and restore all data. */
     role: text("role").notNull().default("learner"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("accounts_email").on(t.email), uniqueIndex("accounts_learner").on(t.learnerId)],
+  (t) => [
+    uniqueIndex("accounts_email").on(t.email),
+    uniqueIndex("accounts_google").on(t.googleId),
+    uniqueIndex("accounts_learner").on(t.learnerId),
+  ],
 );
 
 export const accountSessions = sqliteTable(

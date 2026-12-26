@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- **Continue with Google** (accounts mode) on the log in and sign-up pages, when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set, and a public `/privacy` page. Adds the nullable column `accounts.google_id` (migration 0008). See `docs/development/accounts.md`.
 - **Admin area** (accounts mode) at `/admin`: activity of the last 7 days, accounts with search, new passwords, sign-out and admin access, content per level with the most missed items, and the backup tools that were in Settings. No schema change. See `docs/development/accounts.md`.
 - **Guest mode** (accounts mode): "Continue as guest" on the log in and sign-up pages starts learning without an account. Signing up later keeps the progress; ending guest mode deletes it. No schema change. See `docs/development/accounts.md`.
 - **Practice as its own domain (skill gym).** New language-agnostic engine `src/core/practice`: skills with ordered stages, configurable requirements, and a rule that moves the learner up when they do well, back a stage when they struggle, and always says why. Japanese defines five skills (Writing, Reading, Listening, Vocabulary, Grammar) in `data/japanese/practice/framework.json`, ordered by complexity and independent of JLPT level. The Practice page shows each skill's stage ladder; the dashboard shows the stage reached per skill, separate from course progress. Planned stages are listed and never offered.

@@ -35,7 +35,13 @@ do not change.
   SHA-256. Keep it stable; changing it signs everyone out. `APP_URL` starting with `https://`
   marks cookies Secure even behind a proxy that does not send `x-forwarded-proto`.
 - **Backup**: see [docs/MIGRATION.md](../MIGRATION.md).
-- **Not included yet**: password reset, email verification, OAuth, deleting an account.
+- **Google**: "Continue with Google" appears when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
+  Register `<APP_URL>/api/auth/google/callback` as an authorised redirect URI. Accounts are found by
+  Google's id (`accounts.google_id`), else by the email Google has verified, else created. The first
+  Google sign-in to an account that had a password removes that password and signs out its devices,
+  because signing up never proved who owns the address. A guest becomes the new account and keeps its
+  progress. `/privacy` describes this for visitors.
+- **Not included yet**: password reset, email verification, deleting an account.
   Without email sending, a forgotten password is replaced by an admin in the admin area.
 - Serve over HTTPS in production. No Docker is required: this runs in the same Node
   process and database as the rest of the app.

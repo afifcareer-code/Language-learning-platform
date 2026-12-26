@@ -428,11 +428,17 @@ export const accounts = mysqlTable(
       .references(() => learners.id),
     email: str("email").notNull(),
     passwordHash: text("password_hash").notNull(),
+    /** Google's id for the person, once they have signed in with Google. */
+    googleId: str("google_id"),
     /** "learner" or "admin". Admins can back up and restore all data. */
     role: str("role").notNull().default("learner"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("accounts_email").on(t.email), uniqueIndex("accounts_learner").on(t.learnerId)],
+  (t) => [
+    uniqueIndex("accounts_email").on(t.email),
+    uniqueIndex("accounts_google").on(t.googleId),
+    uniqueIndex("accounts_learner").on(t.learnerId),
+  ],
 );
 
 export const accountSessions = mysqlTable(

@@ -1,0 +1,23 @@
+{
+  "title": "Privacy policy",
+  "updated": "Last updated: 26 December 2026",
+  "intro": "This page explains what Fivers does with your data when you sign in with Google, and what this learning platform keeps.",
+  "google": {
+    "title": "Signing in with Google",
+    "body": "Fivers uses one Google sign-in for its sites: this learning platform, Veluna, Fivers Office and Financial Tracker. When you choose Continue with Google, Google sends the site you are signing in to your name, email address, profile photo address and Google account ID. The site uses them only to sign you in and to recognise your account.",
+    "never": "Fivers does not ask Google for your email messages, contacts, files or calendar, and never sees your Google password."
+  },
+  "platform": {
+    "title": "What this learning platform keeps",
+    "body": "Your name, email address and Google account ID (or a protected form of your password if you sign up with email), and your learning data: answers, writing samples, level and review schedule. Your profile photo is not kept. A cookie keeps you signed in for up to 30 days."
+  },
+  "sharing": {
+    "title": "Who can see it",
+    "body": "Administrators of this platform can see your name, email and progress. Your data is stored with our hosting and database providers. It is not sold and not used for advertising."
+  },
+  "choices": {
+    "title": "Your choices",
+    "body": "To see, correct or delete your data, write to {email}. You can also remove Fivers from your Google account at any time under Google Account, Third-party apps and services."
+  },
+  "back": "Back"
+}

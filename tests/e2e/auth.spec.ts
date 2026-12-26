@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { randomBytes } from "node:crypto";
+import { GOOGLE_STAND_IN } from "../../playwright.config";
 
 // Runs against a second server with AUTH_MODE=accounts. The values are throwaway test credentials.
 const credentials = () => ({
@@ -263,5 +264,63 @@ test.describe.serial("admin area", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/login$/);
     await logIn(page, admin.email, admin.password);
+  });
+});
+
+test.describe.serial("Google sign-in", () => {
+  const id = randomBytes(4).toString("hex");
+  const person = { sub: `g-${id}`, email: `g-${id}@example.test`, email_verified: true, name: "Gita Google" };
+  const as = (request: import("@playwright/test").APIRequestContext, who: object) =>
+    request.post(`${GOOGLE_STAND_IN}/as`, { data: who });
+  const google = { name: "Continue with Google" };
+
+  test("a guest keeps their progress in the new account", async ({ page, request }) => {
+    await as(request, person);
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    await page.goto("/signup");
+    await page.getByRole("link", google).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    await page.goto("/signup");
+    await expect(page).not.toHaveURL(/signup/);
+  });
+
+  test("the same Google account comes back to the same account", async ({ page, request }) => {
+    await as(request, person);
+    await page.goto("/login");
+    await page.getByRole("link", google).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    // The account from the test above, not a new one: a guest signing up with it is warned first.
+    await page.context().clearCookies();
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Continue as guest" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+    await page.goto("/signup");
+    await page.getByRole("link", google).click();
+    await expect(page.locator("form [role=alert]")).toContainText("already has progress here");
+    await page.getByRole("link", google).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("What do you want to learn?");
+  });
+
+  test("cancelling, an unverified email and a forged return all say so", async ({ page, request }) => {
+    const alert = page.locator("form [role=alert]");
+    await as(request, { ...person, cancel: true });
+    await page.goto("/login");
+    await page.getByRole("link", google).click();
+    await expect(alert).toContainText("was cancelled");
+    await as(request, { ...person, email_verified: false });
+    await page.getByRole("link", google).click();
+    await expect(alert).toContainText("has not verified");
+    await page.goto("/api/auth/google/callback?code=x&state=y");
+    await expect(alert).toContainText("Could not sign in with Google");
+    await page.goto("/dashboard");
+    await expect(page).toHaveURL(/\/login$/);
+  });
+
+  test("the privacy policy is public", async ({ page }) => {
+    await page.goto("/login");
+    await page.getByRole("link", { name: "Privacy policy" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Privacy policy");
   });
 });

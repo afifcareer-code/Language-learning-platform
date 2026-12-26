@@ -6,6 +6,7 @@ import enLanguages from "../../locales/en/languages.json";
 import enLearning from "../../locales/en/learning.json";
 import enOnboarding from "../../locales/en/onboarding.json";
 import enPractice from "../../locales/en/practice.json";
+import enPrivacy from "../../locales/en/privacy.json";
 import enProficiency from "../../locales/en/proficiency.json";
 import enProgress from "../../locales/en/progress.json";
 import enReview from "../../locales/en/review.json";
@@ -18,6 +19,7 @@ import idLanguages from "../../locales/id/languages.json";
 import idLearning from "../../locales/id/learning.json";
 import idOnboarding from "../../locales/id/onboarding.json";
 import idPractice from "../../locales/id/practice.json";
+import idPrivacy from "../../locales/id/privacy.json";
 import idProficiency from "../../locales/id/proficiency.json";
 import idProgress from "../../locales/id/progress.json";
 import idReview from "../../locales/id/review.json";
@@ -43,6 +45,7 @@ const platform = {
     practice: enPractice,
     review: enReview,
     progress: enProgress,
+    privacy: enPrivacy,
     proficiency: enProficiency,
     settings: enSettings,
   },
@@ -57,6 +60,7 @@ const platform = {
     practice: idPractice,
     review: idReview,
     progress: idProgress,
+    privacy: idPrivacy,
     proficiency: idProficiency,
     settings: idSettings,
   },
