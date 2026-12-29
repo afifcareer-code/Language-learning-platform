@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/localization/client";
-import { continueAsGuest, logIn, signUp, type AuthState } from "./actions";
+import { logIn, signUp, type AuthState } from "./actions";
 
 const INPUT =
   "mt-2 min-h-12 w-full rounded-xl border border-line bg-paper px-4 text-ink outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/15";
@@ -258,14 +258,12 @@ export function AuthForm({
             {t(signup ? "auth.login.title" : "auth.signup.title")}
           </Link>
         </p>
-        {isGuest ? (
+        {isGuest && (
           <p className="mt-4 border-t border-line pt-4 text-sm">
-            <Link href="/" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">
+            <Link href="/dashboard" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">
               {t("auth.guest.back")}
             </Link>
           </p>
-        ) : (
-          <GuestForm />
         )}
         <p className="mt-3 text-sm">
           <Link href="/privacy" className="inline-flex min-h-11 items-center text-muted underline">
@@ -295,31 +293,5 @@ function GoogleMark() {
         d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"
       />
     </svg>
-  );
-}
-
-function GuestForm() {
-  const t = useT();
-  const [state, action, pending] = useActionState<AuthState>(continueAsGuest, { error: null });
-  return (
-    <form action={action} className="mt-5 border-t border-line pt-5">
-      <Button
-        type="submit"
-        variant="secondary"
-        disabled={pending}
-        aria-describedby="guest-hint"
-        className="w-full"
-      >
-        {t("auth.guest.submit")}
-      </Button>
-      <p id="guest-hint" className="mt-2 text-sm text-muted">
-        {t("auth.guest.hint")}
-      </p>
-      {state.error && (
-        <p role="alert" className="mt-2 text-danger">
-          {t.dynamic(["auth", "errors", state.error], undefined, t("auth.errors.generic"))}
-        </p>
-      )}
-    </form>
   );
 }
