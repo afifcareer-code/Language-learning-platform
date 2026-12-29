@@ -163,9 +163,9 @@ export function LanguageSelection({
                     <path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1Z" />
                   </svg>
                 </span>
-                <h3 className="mt-3 text-base font-semibold">Instant Guest Mode</h3>
+                <h3 className="mt-3 text-base font-semibold">Mock Assessments</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                  Try lessons immediately without signing up — upgrade to an account anytime to sync across devices.
+                  Measure genuine JLPT proficiency and surface unseen items for focused study.
                 </p>
               </div>
             </div>
@@ -206,11 +206,11 @@ export function LanguageSelection({
             <div className="mt-5 space-y-3">
               <details className="group rounded-2xl border border-line bg-surface px-5 py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
-                  <span>Do I need an account before trying a lesson?</span>
+                  <span>Why do I need an account to start learning?</span>
                   <span className="text-muted transition-transform group-open:rotate-45">+</span>
                 </summary>
                 <p className="mt-2.5 text-sm leading-relaxed text-muted">
-                  No. You can start learning right away in Guest Mode (kept in your browser for up to 30 days), and later create an account or sign in with Google without losing your progress.
+                  Your spaced-review schedule, confusion pairs, and handwriting accuracy are tied to your personal mastery profile so you can continue seamlessly on any device.
                 </p>
               </details>
               <details className="group rounded-2xl border border-line bg-surface px-5 py-4">
