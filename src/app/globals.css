@@ -93,3 +93,68 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+@keyframes auth-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes auth-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes auth-stroke-draw {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.25;
+  }
+  35%,
+  80% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.9;
+  }
+}
+
+.auth-stagger {
+  animation: auth-fade-up 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-float {
+  animation: auth-float 5.5s ease-in-out infinite;
+}
+
+.auth-float-delayed {
+  animation: auth-float 6.5s ease-in-out 1.2s infinite;
+}
+
+.auth-kana-stroke {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 0;
+  animation: auth-stroke-draw 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-stagger,
+  .auth-float,
+  .auth-float-delayed,
+  .auth-kana-stroke {
+    animation: none !important;
+  }
+}
+

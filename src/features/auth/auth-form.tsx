@@ -1,14 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { useT } from "@/localization/client";
 import { continueAsGuest, logIn, signUp, type AuthState } from "./actions";
 
 const INPUT =
-  "mt-2 min-h-12 w-full rounded-xl border border-line bg-paper px-4 outline-none focus:border-accent";
+  "mt-2 min-h-12 w-full rounded-xl border border-line bg-paper px-4 text-ink outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/15";
 
 export function AuthForm({
   mode,
@@ -27,114 +26,254 @@ export function AuthForm({
   const [state, action, pending] = useActionState<AuthState, FormData>(mode === "login" ? logIn : signUp, {
     error: null,
   });
+  const [showPassword, setShowPassword] = useState(false);
   const signup = mode === "signup";
   const error = state.error ?? (state.fields ? null : initialError);
+
   return (
-    <Card className="mx-auto w-full max-w-md">
-      <h1 className="text-2xl font-semibold">{t(signup ? "auth.signup.title" : "auth.login.title")}</h1>
-      <p className="mt-1 text-sm text-muted">
-        {isGuest
-          ? t(signup ? "auth.guest.signupDescription" : "auth.guest.loginDescription")
-          : t(signup ? "auth.signup.description" : "auth.login.description")}
-      </p>
-      {google && (
-        <>
-          {/* A full page load: the address answers with a redirect to Google. */}
-          <a
-            href={`/api/auth/google/start${signup ? "?from=signup" : ""}`}
-            className="mt-5 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-surface px-5 font-medium text-ink transition-colors hover:bg-sunken"
-          >
-            <GoogleMark />
-            {t("auth.google.submit")}
-          </a>
-          <div className="mt-5 flex items-center gap-3 text-sm text-muted">
-            <span className="h-px flex-1 bg-line" />
-            {t("auth.google.or")}
-            <span className="h-px flex-1 bg-line" />
+    <div className="mx-auto w-full max-w-4xl overflow-hidden rounded-3xl border border-line bg-surface shadow-[0_18px_50px_-24px_rgba(15,23,42,0.22)] lg:grid lg:grid-cols-12">
+      {/* Left showcase panel: deep indigo/violet with hand-drawn animated kana & active-recall motif */}
+      <aside
+        aria-hidden="true"
+        className="relative flex flex-col justify-between overflow-hidden bg-gradient-to-br from-[#1e1b4b] via-[#3730a3] to-[#6366f1] p-6 text-white lg:col-span-5 lg:p-8"
+      >
+        {/* Subtle dot-grid texture */}
+        <div
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.45) 1px, transparent 0)",
+            backgroundSize: "20px 20px",
+          }}
+        />
+        {/* Ambient glow */}
+        <div className="pointer-events-none absolute -right-14 -top-14 size-48 rounded-full bg-indigo-300/25 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-16 -left-16 size-56 rounded-full bg-violet-400/20 blur-3xl" />
+
+        <div className="relative z-10 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium tracking-wide text-indigo-100 backdrop-blur-sm">
+            <span className="size-1.5 rounded-full bg-emerald-300" />
+            JLPT · Kana · Active Recall
+          </span>
+          <span className="font-jp text-sm text-indigo-200/90">日本語</span>
+        </div>
+
+        {/* Hand-drawn 2D SVG notebook & animated kana strokes */}
+        <div className="relative z-10 my-5 flex items-center justify-center lg:my-8">
+          <div className="relative w-full max-w-[260px]">
+            {/* Floating flashcard pill 1 */}
+            <div className="auth-float absolute -left-3 -top-2 z-20 rounded-xl border border-white/20 bg-white/15 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-md">
+              <span className="font-jp text-sm font-semibold">あ</span> · a
+            </div>
+            {/* Floating flashcard pill 2 */}
+            <div className="auth-float-delayed absolute -bottom-2 -right-2 z-20 rounded-xl border border-white/20 bg-white/15 px-3 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-md">
+              <span className="font-jp text-sm font-semibold">カ</span> · ka
+            </div>
+
+            <svg
+              viewBox="0 0 260 210"
+              className="h-auto w-full drop-shadow-[0_14px_28px_rgba(15,23,42,0.35)]"
+              fill="none"
+            >
+              {/* Hand-drawn notebook base */}
+              <rect
+                x="24"
+                y="22"
+                width="212"
+                height="164"
+                rx="18"
+                fill="rgba(255,255,255,0.11)"
+                stroke="rgba(255,255,255,0.38)"
+                strokeWidth="2.2"
+              />
+              {/* Notebook spine & rings */}
+              <line x1="60" y1="22" x2="60" y2="186" stroke="rgba(255,255,255,0.28)" strokeWidth="2" />
+              <circle cx="42" cy="54" r="5" stroke="rgba(255,255,255,0.55)" strokeWidth="2" />
+              <circle cx="42" cy="86" r="5" stroke="rgba(255,255,255,0.55)" strokeWidth="2" />
+              <circle cx="42" cy="118" r="5" stroke="rgba(255,255,255,0.55)" strokeWidth="2" />
+              <circle cx="42" cy="150" r="5" stroke="rgba(255,255,255,0.55)" strokeWidth="2" />
+
+              {/* Practice grid box */}
+              <rect
+                x="82"
+                y="46"
+                width="104"
+                height="104"
+                rx="14"
+                fill="rgba(15,23,42,0.22)"
+                stroke="rgba(255,255,255,0.28)"
+                strokeWidth="1.5"
+                strokeDasharray="5 4"
+              />
+              <line x1="134" y1="46" x2="134" y2="150" stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
+              <line x1="82" y1="98" x2="186" y2="98" stroke="rgba(255,255,255,0.16)" strokeDasharray="3 3" />
+
+              {/* Animated hand-drawn Hiragana "あ" strokes */}
+              <path
+                d="M102 74 C122 72, 146 70, 162 72"
+                stroke="#A5F3FC"
+                strokeWidth="5"
+                strokeLinecap="round"
+                className="auth-kana-stroke"
+              />
+              <path
+                d="M132 58 C128 84, 127 110, 130 136"
+                stroke="#FDE68A"
+                strokeWidth="5"
+                strokeLinecap="round"
+                className="auth-kana-stroke"
+                style={{ animationDelay: "0.4s" }}
+              />
+              <path
+                d="M153 86 C148 112, 128 134, 108 131 C96 129, 98 109, 118 102 C140 95, 166 105, 163 125 C161 136, 149 142, 138 142"
+                stroke="#FFFFFF"
+                strokeWidth="5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="auth-kana-stroke"
+                style={{ animationDelay: "0.8s" }}
+              />
+
+              {/* Hand-drawn pencil/stylus accent */}
+              <g transform="translate(198 122) rotate(24)">
+                <rect x="0" y="0" width="12" height="54" rx="4" fill="#FDE68A" stroke="#1E1B4B" strokeWidth="1.5" />
+                <polygon points="0,54 12,54 6,66" fill="#FFFFFF" stroke="#1E1B4B" strokeWidth="1.5" />
+              </g>
+            </svg>
           </div>
-        </>
-      )}
-      <form action={action} className="mt-5 flex flex-col gap-4">
-        {signup && (
+        </div>
+
+        <div className="relative z-10 hidden space-y-1.5 lg:block">
+          <p className="text-sm font-semibold text-white">Mastery, recall &amp; spaced review</p>
+          <p className="text-xs leading-relaxed text-indigo-100/80">
+            Practice reading, writing, and active recall at your own pace across every device.
+          </p>
+        </div>
+      </aside>
+
+      {/* Right auth panel */}
+      <div className="p-6 sm:p-9 lg:col-span-7 lg:p-10">
+        <div className="auth-stagger" style={{ animationDelay: "0ms" }}>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">
+            {t(signup ? "auth.signup.title" : "auth.login.title")}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted">
+            {isGuest
+              ? t(signup ? "auth.guest.signupDescription" : "auth.guest.loginDescription")
+              : t(signup ? "auth.signup.description" : "auth.login.description")}
+          </p>
+        </div>
+
+        {google && (
+          <div className="auth-stagger" style={{ animationDelay: "60ms" }}>
+            {/* A full page load: the address answers with a redirect to Google. */}
+            <a
+              href={`/api/auth/google/start${signup ? "?from=signup" : ""}`}
+              className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-surface px-5 font-medium text-ink shadow-xs transition-all hover:-translate-y-0.5 hover:bg-sunken"
+            >
+              <GoogleMark />
+              {t("auth.google.submit")}
+            </a>
+            <div className="mt-5 flex items-center gap-3 text-sm text-muted">
+              <span className="h-px flex-1 bg-line" />
+              {t("auth.google.or")}
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          </div>
+        )}
+
+        <form action={action} className="auth-stagger mt-5 flex flex-col gap-4" style={{ animationDelay: "120ms" }}>
+          {signup && (
+            <div>
+              <label htmlFor="displayName" className="text-sm font-medium text-ink">
+                {t("auth.fields.name")}
+              </label>
+              <input
+                id="displayName"
+                name="displayName"
+                defaultValue={state.fields?.displayName}
+                required
+                maxLength={80}
+                autoComplete="name"
+                className={INPUT}
+              />
+            </div>
+          )}
           <div>
-            <label htmlFor="displayName" className="font-medium">
-              {t("auth.fields.name")}
+            <label htmlFor="email" className="text-sm font-medium text-ink">
+              {t("auth.fields.email")}
             </label>
             <input
-              id="displayName"
-              name="displayName"
-              defaultValue={state.fields?.displayName}
+              id="email"
+              name="email"
+              type="email"
+              defaultValue={state.fields?.email}
               required
-              maxLength={80}
-              autoComplete="name"
+              autoComplete="email"
               className={INPUT}
             />
           </div>
-        )}
-        <div>
-          <label htmlFor="email" className="font-medium">
-            {t("auth.fields.email")}
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            defaultValue={state.fields?.email}
-            required
-            autoComplete="email"
-            className={INPUT}
-          />
-        </div>
-        <div>
-          <label htmlFor="password" className="font-medium">
-            {t("auth.fields.password")}
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            minLength={signup ? 10 : undefined}
-            autoComplete={signup ? "new-password" : "current-password"}
-            aria-describedby={signup ? "password-hint" : undefined}
-            className={INPUT}
-          />
-          {signup && (
-            <p id="password-hint" className="mt-1 text-sm text-muted">
-              {t("auth.fields.passwordHint")}
+          <div>
+            <label htmlFor="password" className="text-sm font-medium text-ink">
+              {t("auth.fields.password")}
+            </label>
+            <div className="relative">
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={signup ? 10 : undefined}
+                autoComplete={signup ? "new-password" : "current-password"}
+                aria-describedby={signup ? "password-hint" : undefined}
+                className={`${INPUT} pr-16`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-3 top-1/2 mt-1 -translate-y-1/2 rounded-lg px-2 py-1 text-xs font-medium text-muted transition-colors hover:bg-sunken hover:text-ink"
+              >
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+            {signup && (
+              <p id="password-hint" className="mt-1.5 text-sm text-muted">
+                {t("auth.fields.passwordHint")}
+              </p>
+            )}
+          </div>
+          {error && (
+            <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
+              {t.dynamic(["auth", "errors", error], undefined, t("auth.errors.generic"))}
             </p>
           )}
-        </div>
-        {error && (
-          <p role="alert" className="text-danger">
-            {t.dynamic(["auth", "errors", error], undefined, t("auth.errors.generic"))}
-          </p>
-        )}
-        <Button type="submit" disabled={pending}>
-          {t(signup ? "auth.signup.submit" : "auth.login.submit")}
-        </Button>
-      </form>
-      <p className="mt-4 text-sm text-muted">
-        {t(signup ? "auth.signup.haveAccount" : "auth.login.noAccount")}{" "}
-        <Link href={signup ? "/login" : "/signup"} className="font-medium text-accent">
-          {t(signup ? "auth.login.title" : "auth.signup.title")}
-        </Link>
-      </p>
-      {isGuest ? (
-        <p className="mt-4 border-t border-line pt-4 text-sm">
-          <Link href="/" className="inline-flex min-h-11 items-center font-medium text-accent">
-            {t("auth.guest.back")}
+          <Button type="submit" disabled={pending} className="mt-1 w-full transition-transform active:scale-[0.99]">
+            {t(signup ? "auth.signup.submit" : "auth.login.submit")}
+          </Button>
+        </form>
+
+        <p className="mt-5 text-sm text-muted">
+          {t(signup ? "auth.signup.haveAccount" : "auth.login.noAccount")}{" "}
+          <Link href={signup ? "/login" : "/signup"} className="font-medium text-accent hover:underline">
+            {t(signup ? "auth.login.title" : "auth.signup.title")}
           </Link>
         </p>
-      ) : (
-        <GuestForm />
-      )}
-      <p className="mt-4 text-sm">
-        <Link href="/privacy" className="inline-flex min-h-11 items-center text-muted underline">
-          {t("privacy.title")}
-        </Link>
-      </p>
-    </Card>
+        {isGuest ? (
+          <p className="mt-4 border-t border-line pt-4 text-sm">
+            <Link href="/" className="inline-flex min-h-11 items-center font-medium text-accent hover:underline">
+              {t("auth.guest.back")}
+            </Link>
+          </p>
+        ) : (
+          <GuestForm />
+        )}
+        <p className="mt-3 text-sm">
+          <Link href="/privacy" className="inline-flex min-h-11 items-center text-muted underline">
+            {t("privacy.title")}
+          </Link>
+        </p>
+      </div>
+    </div>
   );
 }
 
