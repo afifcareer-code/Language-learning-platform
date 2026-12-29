@@ -15,7 +15,7 @@ export const getCurrentLearningContext = cache(async (): Promise<LearningContext
 /** For learning pages: the context, or a redirect to language selection. */
 export async function requireLearningContext(): Promise<LearningContext> {
   const context = await getCurrentLearningContext();
-  if (!context) redirect("/");
+  if (!context) redirect("/languages");
   return context;
 }
 

@@ -7,12 +7,19 @@ import type { LanguageOption } from "@/server/services/learning-context";
 export function LandingOverview({
   t,
   languages,
+  isSignedIn = false,
+  hasLanguage = false,
+  authEnabled = true,
 }: {
   t: Translator<Messages>;
   languages: LanguageOption[];
+  isSignedIn?: boolean;
+  hasLanguage?: boolean;
+  authEnabled?: boolean;
 }) {
   const available = languages.filter((l) => l.status === "available");
   const planned = languages.filter((l) => l.status !== "available");
+  const showAuthButtons = authEnabled && !isSignedIn;
 
   return (
     <div className="space-y-16 pt-6 pb-10 md:pt-12">
@@ -32,18 +39,37 @@ export function LandingOverview({
             understand, write by hand, and retain long-term.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href="/signup"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-accent-fill px-6 font-medium text-accent-ink shadow-xs transition-transform hover:-translate-y-0.5"
-            >
-              {t("auth.signup.title")}
-            </Link>
-            <Link
-              href="/login"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-surface px-6 font-medium text-ink transition-colors hover:bg-sunken"
-            >
-              {t("auth.login.title")}
-            </Link>
+            {showAuthButtons ? (
+              <>
+                <Link
+                  href="/signup"
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-accent-fill px-6 font-medium text-accent-ink shadow-xs transition-transform hover:-translate-y-0.5"
+                >
+                  {t("auth.signup.title")}
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-surface px-6 font-medium text-ink transition-colors hover:bg-sunken"
+                >
+                  {t("auth.login.title")}
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href={hasLanguage ? "/dashboard" : "/languages"}
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl bg-accent-fill px-6 font-medium text-accent-ink shadow-xs transition-transform hover:-translate-y-0.5"
+                >
+                  {hasLanguage ? t("common.actions.continue") : t("onboarding.title")}
+                </Link>
+                <Link
+                  href="/languages"
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-line bg-surface px-6 font-medium text-ink transition-colors hover:bg-sunken"
+                >
+                  {t("onboarding.switchTitle")}
+                </Link>
+              </>
+            )}
           </div>
           <p className="text-xs text-muted">
             Sign in or create an account to save your progress, confusion pairs, and JLPT readiness across devices.
@@ -109,8 +135,8 @@ export function LandingOverview({
               Start with Japanese, more languages on the way
             </h2>
           </div>
-          <Link href="/login" className="text-sm font-medium text-accent hover:underline">
-            {t("auth.login.title")} to start learning →
+          <Link href={showAuthButtons ? "/login" : "/languages"} className="text-sm font-medium text-accent hover:underline">
+            {showAuthButtons ? `${t("auth.login.title")} to start learning →` : `${t("onboarding.title")} →`}
           </Link>
         </div>
 

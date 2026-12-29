@@ -53,7 +53,7 @@ export async function signUp(_: AuthState, form: FormData): Promise<AuthState> {
     if (error instanceof AccountError) return { error: error.code, fields: fieldsOf(form) };
     throw error;
   }
-  redirect("/");
+  redirect("/languages");
 }
 
 export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
@@ -69,20 +69,20 @@ export async function logIn(_: AuthState, form: FormData): Promise<AuthState> {
   await endSession(db);
   if (current?.role === "guest") await deleteGuest(db, current.accountId);
   await startSession(db, accountId);
-  redirect("/");
+  redirect("/dashboard");
 }
 
 /** Start without an account. Progress is tied to this browser until the guest signs up. */
 export async function continueAsGuest(): Promise<AuthState> {
   if (!accountsEnabled()) return { error: "disabled" };
   const { db, learner } = await getContextOrNull();
-  if (learner) redirect("/");
+  if (learner) redirect("/languages");
   if (tooManyAttempts(`guest:${await clientKey()}`)) return { error: "too_many" };
   const { t } = await getI18n();
   await deleteExpiredGuests(db);
   const { accountId } = await createGuest(db, t("auth.guest.name"));
   await startSession(db, accountId);
-  redirect("/");
+  redirect("/languages");
 }
 
 export async function logOut(): Promise<void> {
