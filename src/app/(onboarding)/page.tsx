@@ -10,12 +10,11 @@ import { listLanguages } from "@/server/services/learning-context";
  * CTAs for signing in, choosing a language, or continuing to the dashboard.
  */
 export default async function EntryPage() {
-  const [{ db, learner }, context, { t }] = await Promise.all([
-    getContextOrNull(),
-    getCurrentLearningContext(),
-    getI18n(),
+  const [{ db, learner }, { t }] = await Promise.all([getContextOrNull(), getI18n()]);
+  const [languages, context] = await Promise.all([
+    listLanguages(db),
+    learner ? getCurrentLearningContext() : Promise.resolve(null),
   ]);
-  const languages = await listLanguages(db);
   return (
     <LandingOverview
       t={t}
