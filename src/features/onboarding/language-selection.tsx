@@ -75,8 +75,7 @@ export function LanguageSelection({
         </section>
       )}
 
-      {!returning && (
-        <div className="mt-16 space-y-14 border-t border-line pt-12 pb-8">
+      <div className="mt-16 space-y-14 border-t border-line pt-12 pb-8">
           {/* Why Mastery Matters: Split Header + Visual Kana & Mastery Preview */}
           <section aria-labelledby="overview-pillars-heading" className="space-y-8">
             <div className="grid items-center gap-8 lg:grid-cols-12">
@@ -235,7 +234,6 @@ export function LanguageSelection({
             </div>
           </section>
         </div>
-      )}
     </div>
   );
 }
